@@ -25,7 +25,7 @@ async function main() {
 
   app.useLogger(app.get<Logger, LoggerService>(Logger))
 
-  return app.listenAsync()
+  return app.listen()
 }
 
 main()

@@ -1,9 +1,7 @@
-import Aigle from 'aigle'
-
 import { Controller, Inject } from '@nestjs/common'
 import { GrpcMethod } from '@nestjs/microservices'
 
-import { Metadata } from 'grpc'
+import { Metadata } from '@grpc/grpc-js'
 import { PinoLogger } from 'nestjs-pino'
 import { get, isEmpty, isNil } from 'lodash'
 
@@ -13,8 +11,6 @@ import { IFindPayload } from '../commons/cursor-pagination.interface'
 
 import { Post } from './post.model'
 import { PostDto } from './post.dto'
-
-const { map } = Aigle
 
 @Controller()
 export class PostsController {
@@ -30,25 +26,22 @@ export class PostsController {
   async find(query: IQuery): Promise<IFindPayload<Post>> {
     this.logger.info('PostsController#findAll.call %o', query)
 
-    const { results, cursors } = await this.service.find({
+    const { edges, pageInfo } = await this.service.find({
       attributes: !isEmpty(query.select) ? ['id'].concat(query.select) : undefined,
       where: !isEmpty(query.where) ? JSON.parse(query.where) : undefined,
-      order: !isEmpty(query.orderBy) ? query.orderBy : undefined,
+      order: !isEmpty(query.orderBy) ? [query.orderBy as [string, string]] : undefined,
       limit: !isNil(query.limit) ? query.limit : 25,
       before: !isEmpty(query.before) ? query.before : undefined,
       after: !isEmpty(query.after) ? query.after : undefined
     })
 
     const result: IFindPayload<Post> = {
-      edges: await map(results, async (post: Post) => ({
-        node: post,
-        cursor: Buffer.from(JSON.stringify([post.id])).toString('base64')
-      })),
+      edges,
       pageInfo: {
-        startCursor: cursors.before || '',
-        endCursor: cursors.after || '',
-        hasNextPage: cursors.hasNext || false,
-        hasPreviousPage: cursors.hasPrevious || false
+        startCursor: pageInfo.startCursor || '',
+        endCursor: pageInfo.endCursor || '',
+        hasNextPage: pageInfo.hasNextPage,
+        hasPreviousPage: pageInfo.hasPreviousPage
       }
     }
 

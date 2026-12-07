@@ -54,8 +54,7 @@ const operatorsAliases: OperatorsAliases = {
       imports: [ConfigModule],
       useFactory: async (configService: ConfigService) => ({
         pinoHttp: {
-          safe: true,
-          prettyPrint: configService.get<string>('NODE_ENV') !== 'production'
+          transport: configService.get<string>('NODE_ENV') !== 'production' ? { target: 'pino-pretty' } : undefined
         }
       }),
       inject: [ConfigService]
@@ -72,7 +71,6 @@ const operatorsAliases: OperatorsAliases = {
         logging: logger.info.bind(logger),
         typeValidation: true,
         benchmark: true,
-        native: true,
         operatorsAliases,
         autoLoadModels: true,
         synchronize: configService.get<boolean>('DB_SYNC'),

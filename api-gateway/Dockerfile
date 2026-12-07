@@ -1,12 +1,12 @@
-FROM node:12-alpine as build
+FROM node:24-alpine AS build
 
 WORKDIR /usr/share/api-gateway
 
-COPY dist package.json ./
+COPY dist package.json package-lock.json ./
 
-RUN npm install --production
+RUN npm ci --omit=dev
 
-FROM node:12-alpine
+FROM node:24-alpine
 
 WORKDIR /usr/share/api-gateway
 

@@ -1,6 +1,6 @@
 module.exports = {
   setupFilesAfterEnv: [
-    "jest-extended"
+    "jest-extended/all"
   ],
   coverageThreshold: {
     global: {

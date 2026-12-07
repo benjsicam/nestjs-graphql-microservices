@@ -1,6 +1,7 @@
 import { PassportStrategy } from '@nestjs/passport'
 import { ConfigService } from '@nestjs/config'
 import { Injectable, OnModuleInit, Inject } from '@nestjs/common'
+import { lastValueFrom } from 'rxjs'
 import { ClientGrpcProxy } from '@nestjs/microservices'
 
 import { PinoLogger } from 'nestjs-pino'
@@ -37,10 +38,10 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') implements On
   }
 
   async validate(payload: any): Promise<User> {
-    return this.usersService
-      .findById({
+    return lastValueFrom(
+      this.usersService.findById({
         id: payload.sub
       })
-      .toPromise()
+    )
   }
 }

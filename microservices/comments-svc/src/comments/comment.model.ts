@@ -1,11 +1,13 @@
-import * as paginate from 'sequelize-cursor-pagination'
+import { makePaginate, PaginateOptions, PaginationConnection } from 'sequelize-cursor-pagination'
 import { Column, Model, Table, DataType, Index } from 'sequelize-typescript'
+
+import { CommentDto } from './comment.dto'
 
 @Table({
   modelName: 'comment',
   tableName: 'comments'
 })
-export class Comment extends Model<Comment> {
+export class Comment extends Model<CommentDto, CommentDto> {
   @Column({
     primaryKey: true,
     type: DataType.UUID,
@@ -33,9 +35,8 @@ export class Comment extends Model<Comment> {
     comment: 'Ref: Post. The post for which the comment is associated with.'
   })
   post: string
+
+  declare static paginate: (options: PaginateOptions<Comment>) => Promise<PaginationConnection<Comment>>
 }
 
-paginate({
-  methodName: 'findAndPaginate',
-  primaryKeyField: 'id'
-})(Comment)
+Comment.paginate = makePaginate(Comment)

@@ -1,4 +1,5 @@
 import { Inject, OnModuleInit, UseGuards } from '@nestjs/common'
+import { lastValueFrom } from 'rxjs'
 import { ClientGrpcProxy } from '@nestjs/microservices'
 import { Query, Resolver, Args, Context } from '@nestjs/graphql'
 
@@ -46,17 +47,17 @@ export class PostsQueryResolver implements OnModuleInit {
 
     merge(query, await this.queryUtils.buildQuery(filterBy, orderBy, first, last, before, after))
 
-    return this.postsService
-      .find({
+    return lastValueFrom(
+      this.postsService.find({
         ...query,
         where: JSON.stringify(query.where)
       })
-      .toPromise()
+    )
   }
 
   @Query('post')
   async getPost(@Args('id') id: string): Promise<Post> {
-    return this.postsService.findById({ id }).toPromise()
+    return lastValueFrom(this.postsService.findById({ id }))
   }
 
   @Query('postCount')
@@ -67,12 +68,12 @@ export class PostsQueryResolver implements OnModuleInit {
 
     merge(query, await this.queryUtils.getFilters(filterBy))
 
-    const { count } = await this.postsService
-      .count({
+    const { count } = await lastValueFrom(
+      this.postsService.count({
         ...query,
         where: JSON.stringify(query.where)
       })
-      .toPromise()
+    )
 
     return count
   }
@@ -96,11 +97,11 @@ export class PostsQueryResolver implements OnModuleInit {
 
     merge(query, await this.queryUtils.buildQuery(filterBy, orderBy, first, last, before, after))
 
-    return this.postsService
-      .find({
+    return lastValueFrom(
+      this.postsService.find({
         ...query,
         where: JSON.stringify(query.where)
       })
-      .toPromise()
+    )
   }
 }

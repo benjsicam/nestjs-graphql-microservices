@@ -1,17 +1,14 @@
-FROM node:12-alpine as build
+FROM node:24-alpine AS build
 
 WORKDIR /usr/share/posts-svc
 
-ADD dist package.json ./
+COPY dist package.json package-lock.json ./
 
-RUN apk add --no-cache make g++ python postgresql-dev \
-  && npm install --production
+RUN npm ci --omit=dev
 
-FROM node:12-alpine
+FROM node:24-alpine
 
-RUN apk add --no-cache libpq
-
-ADD https://github.com/grpc-ecosystem/grpc-health-probe/releases/download/v0.3.2/grpc_health_probe-linux-amd64 /bin/grpc_health_probe
+ADD https://github.com/grpc-ecosystem/grpc-health-probe/releases/download/v0.4.63/grpc_health_probe-linux-amd64 /bin/grpc_health_probe
 
 RUN chmod +x /bin/grpc_health_probe
 

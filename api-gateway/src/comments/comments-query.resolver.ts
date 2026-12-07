@@ -1,4 +1,5 @@
 import { Inject, OnModuleInit } from '@nestjs/common'
+import { lastValueFrom } from 'rxjs'
 import { ClientGrpcProxy } from '@nestjs/microservices'
 import { Query, Resolver, Args } from '@nestjs/graphql'
 
@@ -45,12 +46,12 @@ export class CommentsQueryResolver implements OnModuleInit {
 
     merge(query, await this.queryUtils.buildQuery(filterBy, orderBy, first, last, before, after))
 
-    return this.commentsService
-      .find({
+    return lastValueFrom(
+      this.commentsService.find({
         ...query,
         where: JSON.stringify(query.where)
       })
-      .toPromise()
+    )
   }
 
   @Query('commentCount')
@@ -61,12 +62,12 @@ export class CommentsQueryResolver implements OnModuleInit {
 
     merge(query, await this.queryUtils.getFilters(filterBy))
 
-    const { count } = await this.commentsService
-      .count({
+    const { count } = await lastValueFrom(
+      this.commentsService.count({
         ...query,
         where: JSON.stringify(query.where)
       })
-      .toPromise()
+    )
 
     return count
   }

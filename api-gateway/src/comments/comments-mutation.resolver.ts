@@ -1,8 +1,9 @@
 import { Inject, OnModuleInit, UseGuards } from '@nestjs/common'
+import { lastValueFrom } from 'rxjs'
 import { ClientGrpcProxy } from '@nestjs/microservices'
 import { Resolver, Args, Mutation } from '@nestjs/graphql'
 
-import { Metadata } from 'grpc'
+import { Metadata } from '@grpc/grpc-js'
 import { PinoLogger } from 'nestjs-pino'
 import { PubSub } from 'graphql-subscriptions'
 
@@ -35,12 +36,12 @@ export class CommentsMutationResolver implements OnModuleInit {
   @Mutation()
   @UseGuards(GqlAuthGuard)
   async createComment(@CurrentUser() user: User, @Args('data') data: CommentDto): Promise<CommentPayload> {
-    const comment: Comment = await this.commentsService
-      .create({
+    const comment: Comment = await lastValueFrom(
+      this.commentsService.create({
         ...data,
         author: user.id
       })
-      .toPromise()
+    )
 
     this.pubSubService.publish('commentAdded', comment)
 
@@ -54,8 +55,8 @@ export class CommentsMutationResolver implements OnModuleInit {
 
     metadata.add('user', user.id)
 
-    const comment: Comment = await this.commentsService
-      .update(
+    const comment: Comment = await lastValueFrom(
+      this.commentsService.update(
         {
           id,
           data: {
@@ -64,7 +65,7 @@ export class CommentsMutationResolver implements OnModuleInit {
         },
         metadata
       )
-      .toPromise()
+    )
 
     return { comment }
   }
@@ -72,10 +73,10 @@ export class CommentsMutationResolver implements OnModuleInit {
   @Mutation()
   @UseGuards(GqlAuthGuard)
   async deleteComment(@CurrentUser() user: User, @Args('id') id: string): Promise<DeleteCommentPayload> {
-    return this.commentsService
-      .destroy({
+    return lastValueFrom(
+      this.commentsService.destroy({
         where: JSON.stringify({ id, author: user.id })
       })
-      .toPromise()
+    )
   }
 }

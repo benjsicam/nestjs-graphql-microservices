@@ -1,7 +1,7 @@
 import { isEmpty } from 'lodash'
 import { PinoLogger } from 'nestjs-pino'
 import { Injectable } from '@nestjs/common'
-import { FindOptions } from 'sequelize/types'
+import { FindOptions } from 'sequelize'
 import { InjectModel } from '@nestjs/sequelize'
 
 import { ICommentsService } from './comments.interface'
@@ -23,12 +23,15 @@ export class CommentsService implements ICommentsService {
   async find(query?: IFindAndPaginateOptions): Promise<IFindAndPaginateResult<Comment>> {
     this.logger.info('CommentsService#findAll.call %o', query)
 
-    // @ts-ignore
-    const result: IFindAndPaginateResult<Comment> = await this.repo.findAndPaginate({
+    const { edges, ...rest }: IFindAndPaginateResult<Comment> = await this.repo.paginate({
       ...query,
-      raw: true,
       paranoid: false
     })
+
+    const result: IFindAndPaginateResult<Comment> = {
+      ...rest,
+      edges: edges.map(({ node, cursor }) => ({ node: node.get({ plain: true }) as Comment, cursor }))
+    }
 
     this.logger.info('CommentsService#findAll.result %o', result)
 

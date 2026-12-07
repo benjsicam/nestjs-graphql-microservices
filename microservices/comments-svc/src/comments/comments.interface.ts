@@ -1,4 +1,4 @@
-import { FindOptions } from 'sequelize/types'
+import { FindOptions } from 'sequelize'
 
 import { Comment } from './comment.model'
 import { CommentDto } from './comment.dto'

@@ -1,4 +1,5 @@
 import { Inject, OnModuleInit, UseGuards } from '@nestjs/common'
+import { lastValueFrom } from 'rxjs'
 import { ClientGrpcProxy } from '@nestjs/microservices'
 import { Query, Resolver, Args } from '@nestjs/graphql'
 
@@ -48,18 +49,18 @@ export class UsersQueryResolver implements OnModuleInit {
 
     merge(query, await this.queryUtils.buildQuery(filterBy, orderBy, first, last, before, after))
 
-    return this.usersService
-      .find({
+    return lastValueFrom(
+      this.usersService.find({
         ...query,
         where: JSON.stringify(query.where)
       })
-      .toPromise()
+    )
   }
 
   @Query('user')
   @UseGuards(GqlAuthGuard)
   async getUser(@Args('id') id: string): Promise<User> {
-    return this.usersService.findById({ id }).toPromise()
+    return lastValueFrom(this.usersService.findById({ id }))
   }
 
   @Query('userCount')
@@ -71,12 +72,12 @@ export class UsersQueryResolver implements OnModuleInit {
 
     merge(query, await this.queryUtils.getFilters(filterBy))
 
-    const { count } = await this.usersService
-      .count({
+    const { count } = await lastValueFrom(
+      this.usersService.count({
         ...query,
         where: JSON.stringify(query.where)
       })
-      .toPromise()
+    )
 
     return count
   }
@@ -84,6 +85,6 @@ export class UsersQueryResolver implements OnModuleInit {
   @Query('me')
   @UseGuards(GqlAuthGuard)
   async getProfile(@CurrentUser() user: User): Promise<User> {
-    return this.usersService.findById({ id: user.id }).toPromise()
+    return lastValueFrom(this.usersService.findById({ id: user.id }))
   }
 }

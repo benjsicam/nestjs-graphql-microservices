@@ -1,8 +1,8 @@
-import { join } from 'path'
-
 import { Module } from '@nestjs/common'
 import { ConfigModule, ConfigService } from '@nestjs/config'
-import { GraphQLModule, GqlModuleOptions } from '@nestjs/graphql'
+import { GraphQLModule } from '@nestjs/graphql'
+import { ApolloDriver, ApolloDriverConfig } from '@nestjs/apollo'
+import { ApolloServerPluginLandingPageLocalDefault } from '@apollo/server/plugin/landingPage/default'
 
 import { LoggerModule, PinoLogger } from 'nestjs-pino'
 
@@ -23,17 +23,16 @@ import { playgroundQuery } from './graphql/playground-query'
       imports: [ConfigModule],
       useFactory: async (configService: ConfigService) => ({
         pinoHttp: {
-          safe: true,
-          prettyPrint: configService.get<string>('NODE_ENV') !== 'production'
+          transport: configService.get<string>('NODE_ENV') !== 'production' ? { target: 'pino-pretty' } : undefined
         }
       }),
       inject: [ConfigService]
     }),
-    GraphQLModule.forRootAsync({
-      imports: [LoggerModule],
-      useFactory: async (logger: PinoLogger): Promise<GqlModuleOptions> => ({
+    GraphQLModule.forRootAsync<ApolloDriverConfig>({
+      driver: ApolloDriver,
+      imports: [ConfigModule, LoggerModule],
+      useFactory: async (configService: ConfigService, logger: PinoLogger): Promise<ApolloDriverConfig> => ({
         path: '/',
-        subscriptions: '/',
         typePaths: ['./**/*.graphql'],
         resolvers: {
           DateTime: DateTimeResolver,
@@ -41,30 +40,24 @@ import { playgroundQuery } from './graphql/playground-query'
           UnsignedInt: UnsignedIntResolver,
           JSONObject: GraphQLJSONObject
         },
-        definitions: {
-          path: join(__dirname, 'graphql.ts')
-        },
         logger,
-        debug: true,
-        cors: false,
-        installSubscriptionHandlers: true,
-        playground: {
-          endpoint: '/',
-          subscriptionEndpoint: '/',
-          settings: {
-            'request.credentials': 'include'
-          },
-          tabs: [
-            {
-              name: 'GraphQL API',
-              endpoint: '/',
-              query: playgroundQuery
-            }
-          ]
+        includeStacktraceInErrorResponses: configService.get<string>('NODE_ENV') !== 'production',
+        subscriptions: {
+          'graphql-ws': {
+            path: '/'
+          }
         },
+        playground: false,
+        plugins: [
+          ApolloServerPluginLandingPageLocalDefault({
+            embed: true,
+            includeCookies: true,
+            document: playgroundQuery
+          })
+        ],
         context: ({ req, res }): any => ({ req, res })
       }),
-      inject: [PinoLogger]
+      inject: [ConfigService, PinoLogger]
     }),
     AuthModule,
     UsersModule,

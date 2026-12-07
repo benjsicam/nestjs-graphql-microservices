@@ -57,22 +57,21 @@ Deployment is done with containers in mind. A Docker Compose file along with Doc
 
 You must install the following on your local machine:
 
-1. Node.js (v12.x recommended)
+1. Node.js (v24.x LTS)
 2. Docker
 3. Docker Compose
-4. PostgreSQL Client (libpq as required by [pg-native](https://www.npmjs.com/package/pg-native#install))
 
 ### Running
 
 1. On the Terminal, go into the project's root folder (`cd /project/root/folder`) and execute `npm start`. The start script will install all npm dependencies for all projects, lint the code, transpile the code, build the artifacts (Docker images) and run all of them via `docker-compose`.
 
-2. Once the start script is done, the GraphQL Playground will be running on [http://localhost:3000](http://localhost:3000)
+2. Once the start script is done, the GraphQL API and the Apollo Sandbox will be running on [http://localhost:3000](http://localhost:3000). Subscriptions use the `graphql-ws` protocol on the same endpoint.
 
 ## Roadmap
 
 ### API Gateway
 
-* [ ] Add unit tests
+* [x] Add unit tests
 * [x] Add refresh token support
 * [ ] Add request/input data validation
 * [ ] Improve logging

@@ -1,7 +1,7 @@
 import { isEmpty } from 'lodash'
 import { PinoLogger } from 'nestjs-pino'
 import { Injectable } from '@nestjs/common'
-import { FindOptions } from 'sequelize/types'
+import { FindOptions } from 'sequelize'
 import { InjectModel } from '@nestjs/sequelize'
 
 import { IUsersService } from './users.interface'
@@ -12,19 +12,25 @@ import { UserDto } from './user.dto'
 
 @Injectable()
 export class UsersService implements IUsersService {
-  constructor(@InjectModel(User) private readonly repo: typeof User, private readonly logger: PinoLogger) {
+  constructor(
+    @InjectModel(User) private readonly repo: typeof User,
+    private readonly logger: PinoLogger
+  ) {
     logger.setContext(UsersService.name)
   }
 
   async find(query?: IFindAndPaginateOptions): Promise<IFindAndPaginateResult<User>> {
     this.logger.info('UsersService#findAll.call %o', query)
 
-    // @ts-ignore
-    const result: IFindAndPaginateResult<User> = await this.repo.findAndPaginate({
+    const { edges, ...rest }: IFindAndPaginateResult<User> = await this.repo.paginate({
       ...query,
-      raw: true,
       paranoid: false
     })
+
+    const result: IFindAndPaginateResult<User> = {
+      ...rest,
+      edges: edges.map(({ node, cursor }) => ({ node: node.get({ plain: true }) as User, cursor }))
+    }
 
     this.logger.info('UsersService#findAll.result %o', result)
 

@@ -1,4 +1,5 @@
 import { Inject, OnModuleInit } from '@nestjs/common'
+import { lastValueFrom } from 'rxjs'
 import { ClientGrpcProxy } from '@nestjs/microservices'
 import { Resolver, Args, Parent, ResolveField } from '@nestjs/graphql'
 
@@ -53,12 +54,12 @@ export class UsersTypeResolver implements OnModuleInit {
 
     merge(query, await this.queryUtils.buildQuery(filterBy, orderBy, first, last, before, after))
 
-    return this.postsService
-      .find({
+    return lastValueFrom(
+      this.postsService.find({
         ...query,
         where: JSON.stringify(query.where)
       })
-      .toPromise()
+    )
   }
 
   @ResolveField('comments')
@@ -78,11 +79,11 @@ export class UsersTypeResolver implements OnModuleInit {
 
     merge(query, await this.queryUtils.buildQuery(filterBy, orderBy, first, last, before, after))
 
-    return this.commentsService
-      .find({
+    return lastValueFrom(
+      this.commentsService.find({
         ...query,
         where: JSON.stringify(query.where)
       })
-      .toPromise()
+    )
   }
 }

@@ -7,7 +7,10 @@ import { ISendMailInput, ISendMailPayload } from './mailer.interface'
 
 @Controller()
 export class MailerController {
-  constructor(private readonly service: MailerService, private readonly logger: PinoLogger) {
+  constructor(
+    private readonly service: MailerService,
+    private readonly logger: PinoLogger
+  ) {
     logger.setContext(MailerController.name)
   }
 

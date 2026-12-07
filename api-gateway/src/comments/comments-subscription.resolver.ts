@@ -21,7 +21,7 @@ export class CommentsSubscriptionResolver {
     resolve: (value: Comment) => value,
     filter: (payload: Comment, variables: Record<string, any>) => payload.post === variables.post
   })
-  commentAdded(): AsyncIterator<unknown, any, undefined> {
-    return this.pubSubService.asyncIterator('commentAdded')
+  commentAdded(): AsyncIterableIterator<unknown> {
+    return this.pubSubService.asyncIterableIterator('commentAdded')
   }
 }

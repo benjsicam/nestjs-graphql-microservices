@@ -20,7 +20,7 @@ stages:
   - deploy
 
 setup:
-  image: node:12-alpine
+  image: node:24-alpine
   stage: setup
   before_script:
     - apk add --no-cache make g++ python postgresql-dev &> /dev/null
@@ -35,7 +35,7 @@ setup:
   when: always
 
 test:
-  image: node:12-alpine
+  image: node:24-alpine
   stage: test
   dependencies:
     - setup
@@ -73,7 +73,7 @@ test:
   when: always
 
 build:
-  image: node:12-alpine
+  image: node:24-alpine
   stage: build
   dependencies:
     - test

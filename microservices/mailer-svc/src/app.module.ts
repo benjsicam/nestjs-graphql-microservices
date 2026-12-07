@@ -14,8 +14,7 @@ import { MailerModule } from './mailer/mailer.module'
       imports: [ConfigModule],
       useFactory: async (configService: ConfigService) => ({
         pinoHttp: {
-          safe: true,
-          prettyPrint: configService.get<string>('NODE_ENV') !== 'production'
+          transport: configService.get<string>('NODE_ENV') !== 'production' ? { target: 'pino-pretty' } : undefined
         }
       }),
       inject: [ConfigService]
@@ -26,21 +25,20 @@ import { MailerModule } from './mailer/mailer.module'
         transport: {
           host: configService.get<string>('SMTP_HOST'),
           port: configService.get<number>('SMTP_PORT'),
-          secure: configService.get<boolean>('SMTP_SECURE'),
+          secure: configService.get<string>('SMTP_SECURE') === 'true',
           auth: {
             user: configService.get<string>('SMTP_USER'),
             pass: configService.get<string>('SMTP_PASS')
-          },
-          preview: configService.get<string>('NODE_ENV') !== 'production',
-          defaults: {
-            from: '"No Reply" <no-reply@localhost>'
-          },
-          template: {
-            dir: __dirname + '/templates',
-            adapter: new PugAdapter(),
-            options: {
-              strict: true
-            }
+          }
+        },
+        defaults: {
+          from: '"No Reply" <no-reply@localhost>'
+        },
+        template: {
+          dir: __dirname + '/templates',
+          adapter: new PugAdapter(),
+          options: {
+            strict: true
           }
         }
       }),

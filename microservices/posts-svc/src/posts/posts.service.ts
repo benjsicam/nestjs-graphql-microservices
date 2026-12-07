@@ -1,7 +1,7 @@
 import { isEmpty } from 'lodash'
 import { PinoLogger } from 'nestjs-pino'
 import { Injectable } from '@nestjs/common'
-import { FindOptions } from 'sequelize/types'
+import { FindOptions } from 'sequelize'
 import { InjectModel } from '@nestjs/sequelize'
 
 import { IPostsService } from './posts.interface'
@@ -12,19 +12,25 @@ import { PostDto } from './post.dto'
 
 @Injectable()
 export class PostsService implements IPostsService {
-  constructor(@InjectModel(Post) private readonly repo: typeof Post, private readonly logger: PinoLogger) {
+  constructor(
+    @InjectModel(Post) private readonly repo: typeof Post,
+    private readonly logger: PinoLogger
+  ) {
     logger.setContext(PostsService.name)
   }
 
   async find(query?: IFindAndPaginateOptions): Promise<IFindAndPaginateResult<Post>> {
     this.logger.info('PostsService#findAll.call %o', query)
 
-    // @ts-ignore
-    const result: IFindAndPaginateResult<Post> = await this.repo.findAndPaginate({
+    const { edges, ...rest }: IFindAndPaginateResult<Post> = await this.repo.paginate({
       ...query,
-      raw: true,
       paranoid: false
     })
+
+    const result: IFindAndPaginateResult<Post> = {
+      ...rest,
+      edges: edges.map(({ node, cursor }) => ({ node: node.get({ plain: true }) as Post, cursor }))
+    }
 
     this.logger.info('PostsService#findAll.result %o', result)
 

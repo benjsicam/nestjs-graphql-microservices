@@ -1,4 +1,5 @@
 import { Inject, OnModuleInit, UseGuards } from '@nestjs/common'
+import { lastValueFrom } from 'rxjs'
 import { ClientGrpcProxy } from '@nestjs/microservices'
 import { Resolver, Args, Mutation, Context } from '@nestjs/graphql'
 
@@ -37,20 +38,20 @@ export class AuthResolver implements OnModuleInit {
 
   @Mutation()
   async signup(@Args('data') data: SignupUserInput): Promise<UserPayload> {
-    const { count } = await this.usersService
-      .count({
+    const { count } = await lastValueFrom(
+      this.usersService.count({
         where: JSON.stringify({ email: data.email })
       })
-      .toPromise()
+    )
 
     if (count >= 1) throw new Error('Email taken')
 
-    const user: User = await this.usersService
-      .create({
+    const user: User = await lastValueFrom(
+      this.usersService.create({
         ...data,
         password: await this.passwordUtils.hash(data.password)
       })
-      .toPromise()
+    )
 
     return { user }
   }
@@ -59,11 +60,11 @@ export class AuthResolver implements OnModuleInit {
   async login(@Context() context: any, @Args('data') data: LoginUserInput): Promise<UserPayload> {
     const { res } = context
 
-    const user: any = await this.usersService
-      .findOne({
+    const user: any = await lastValueFrom(
+      this.usersService.findOne({
         where: JSON.stringify({ email: data.email })
       })
-      .toPromise()
+    )
 
     if (isEmpty(user)) throw new Error('Unable to login')
 

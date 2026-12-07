@@ -20,7 +20,7 @@ stages:
   - deploy
 
 setup:
-  image: node:12-alpine
+  image: node:24-alpine
   stage: setup
   script:
     - npm install --prefer-offline &> /dev/null
@@ -32,7 +32,7 @@ setup:
   when: always
 
 test:
-  image: node:12-alpine
+  image: node:24-alpine
   stage: test
   dependencies:
     - setup
@@ -58,7 +58,7 @@ test:
   when: always
 
 build:
-  image: node:12-alpine
+  image: node:24-alpine
   stage: build
   dependencies:
     - test

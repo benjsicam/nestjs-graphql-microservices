@@ -1,4 +1,4 @@
-import { FindOptions } from 'sequelize/types'
+import { FindOptions } from 'sequelize'
 
 import { User } from './user.model'
 import { UserDto } from './user.dto'

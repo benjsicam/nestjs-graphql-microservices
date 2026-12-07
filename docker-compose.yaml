@@ -1,5 +1,3 @@
-version: "3"
-
 services:
   comments-svc:
     image: "comments-svc:dev"

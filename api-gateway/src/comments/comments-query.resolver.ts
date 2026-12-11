@@ -58,7 +58,7 @@ export class CommentsQueryResolver implements OnModuleInit {
   async getCommentCount(@Args('q') q: string, @Args('filterBy') filterBy: any): Promise<number> {
     const query = { where: {} }
 
-    if (!isEmpty(q)) merge(query, { where: { title: { _iLike: q } } })
+    if (!isEmpty(q)) merge(query, { where: { text: { _iLike: q } } })
 
     merge(query, await this.queryUtils.getFilters(filterBy))
 

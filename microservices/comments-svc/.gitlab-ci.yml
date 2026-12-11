@@ -23,7 +23,6 @@ setup:
   image: node:24-alpine
   stage: setup
   before_script:
-    - apk add --no-cache make g++ python postgresql-dev &> /dev/null
     - rm -rf ./node_modules/.cache
   script:
     - npm install --prefer-offline &> /dev/null
@@ -39,16 +38,22 @@ test:
   stage: test
   dependencies:
     - setup
-  before_script:
-    - apk add --no-cache libpq
   script:
     - npm run lint
+    - npm run prisma:migrate
     - npm run test:coverage
+    - npm run test:integration
   coverage: /All files[^|]*\|[^|]*\s+([\d\.]+)/
+  artifacts:
+    when: always
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: coverage/cobertura-coverage.xml
   services:
-    - name: postgres:12-alpine
+    - name: postgres:19-alpine
       alias: db
-    - name: redis:5-alpine
+    - name: redis:8.12-alpine
       alias: cache
   variables:
     NODE_ENV: "test"
@@ -60,7 +65,6 @@ test:
     DB_PASSWORD: "postgres"
     DB_DATABASE: "postgres"
     DB_SCHEMA: "public"
-    DB_SYNC: "true"
     REDIS_HOST: "cache"
     REDIS_PORT: "6379"
     POSTGRES_USER: "postgres"

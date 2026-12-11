@@ -40,6 +40,12 @@ test:
     - npm run lint
     - npm run test:coverage
   coverage: /All files[^|]*\|[^|]*\s+([\d\.]+)/
+  artifacts:
+    when: always
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: coverage/cobertura-coverage.xml
   variables:
     NODE_ENV: "test"
     GRPC_HOST: "0.0.0.0"

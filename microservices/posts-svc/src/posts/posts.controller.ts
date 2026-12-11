@@ -1,49 +1,38 @@
-import { Controller, Inject } from '@nestjs/common'
-import { GrpcMethod } from '@nestjs/microservices'
-
-import { Metadata } from '@grpc/grpc-js'
 import { PinoLogger } from 'nestjs-pino'
-import { get, isEmpty, isNil } from 'lodash'
+import { Controller, Inject } from '@nestjs/common'
+import { GrpcMethod, RpcException } from '@nestjs/microservices'
+import { Metadata, status } from '@grpc/grpc-js'
+import { get, isEmpty } from 'lodash'
 
 import { ICount, IQuery } from '../commons/commons.interface'
 import { IPostsService, IPostUpdateInput } from './posts.interface'
 import { IFindPayload } from '../commons/cursor-pagination.interface'
+import { notFound } from '../commons/rpc-errors'
+import { parseWhere } from '../commons/query-parser'
 
-import { Post } from './post.model'
 import { PostDto } from './post.dto'
 
 @Controller()
 export class PostsController {
   constructor(
-    @Inject('PostsService')
-    private readonly service: IPostsService,
+    @Inject('PostsService') private readonly service: IPostsService,
     private readonly logger: PinoLogger
   ) {
     logger.setContext(PostsController.name)
   }
 
   @GrpcMethod('PostsService', 'find')
-  async find(query: IQuery): Promise<IFindPayload<Post>> {
+  async find(query: IQuery): Promise<IFindPayload<PostDto>> {
     this.logger.info('PostsController#findAll.call %o', query)
 
-    const { edges, pageInfo } = await this.service.find({
+    const result: IFindPayload<PostDto> = await this.service.find({
       attributes: !isEmpty(query.select) ? ['id'].concat(query.select) : undefined,
-      where: !isEmpty(query.where) ? JSON.parse(query.where) : undefined,
-      order: !isEmpty(query.orderBy) ? [query.orderBy as [string, string]] : undefined,
-      limit: !isNil(query.limit) ? query.limit : 25,
+      where: parseWhere(query.where),
+      order: !isEmpty(query.orderBy) ? [query.orderBy] : undefined,
+      limit: query.limit > 0 ? query.limit : 25,
       before: !isEmpty(query.before) ? query.before : undefined,
       after: !isEmpty(query.after) ? query.after : undefined
     })
-
-    const result: IFindPayload<Post> = {
-      edges,
-      pageInfo: {
-        startCursor: pageInfo.startCursor || '',
-        endCursor: pageInfo.endCursor || '',
-        hasNextPage: pageInfo.hasNextPage,
-        hasPreviousPage: pageInfo.hasPreviousPage
-      }
-    }
 
     this.logger.info('PostsController#findAll.result %o', result)
 
@@ -51,30 +40,30 @@ export class PostsController {
   }
 
   @GrpcMethod('PostsService', 'findById')
-  async findById({ id }): Promise<Post> {
+  async findById({ id }: { id: string }): Promise<PostDto> {
     this.logger.info('PostsController#findById.call %o', id)
 
-    const result: Post = await this.service.findById(id)
+    const result = await this.service.findById(id)
 
     this.logger.info('PostsController#findById.result %o', result)
 
-    if (isEmpty(result)) throw new Error('Record not found.')
+    if (isEmpty(result)) throw notFound()
 
     return result
   }
 
   @GrpcMethod('PostsService', 'findOne')
-  async findOne(query: IQuery): Promise<Post> {
+  async findOne(query: IQuery): Promise<PostDto> {
     this.logger.info('PostsController#findOne.call %o', query)
 
-    const result: Post = await this.service.findOne({
+    const result = await this.service.findOne({
       attributes: !isEmpty(query.select) ? query.select : undefined,
-      where: !isEmpty(query.where) ? JSON.parse(query.where) : undefined
+      where: parseWhere(query.where)
     })
 
     this.logger.info('PostsController#findOne.result %o', result)
 
-    if (isEmpty(result)) throw new Error('Record not found.')
+    if (isEmpty(result)) throw notFound()
 
     return result
   }
@@ -83,9 +72,7 @@ export class PostsController {
   async count(query: IQuery): Promise<ICount> {
     this.logger.info('PostsController#count.call %o', query)
 
-    const count: number = await this.service.count({
-      where: !isEmpty(query.where) ? JSON.parse(query.where) : undefined
-    })
+    const count: number = await this.service.count({ where: parseWhere(query.where) })
 
     this.logger.info('PostsController#count.result %o', count)
 
@@ -93,10 +80,10 @@ export class PostsController {
   }
 
   @GrpcMethod('PostsService', 'create')
-  async create(data: PostDto): Promise<Post> {
+  async create(data: PostDto): Promise<PostDto> {
     this.logger.info('PostsController#create.call %o', data)
 
-    const result: Post = await this.service.create(data)
+    const result = await this.service.create(data)
 
     this.logger.info('PostsController#create.result %o', result)
 
@@ -104,18 +91,18 @@ export class PostsController {
   }
 
   @GrpcMethod('PostsService', 'update')
-  async update(input: IPostUpdateInput, metadata: Metadata): Promise<Post> {
+  async update(input: IPostUpdateInput, metadata: Metadata): Promise<PostDto> {
     this.logger.info('PostsController#update.call %o %o', input, metadata.getMap())
 
     const { id, data } = input
     const user: string = get(metadata.getMap(), 'user', '').toString()
-    const post: Post = await this.service.findById(id)
+    const post = await this.service.findById(id)
 
-    if (isEmpty(post)) throw new Error(`Post record with ID ${id} not found.`)
+    if (isEmpty(post)) throw notFound()
 
-    if (post.author !== user) throw new Error('You are not allowed to modify this post.')
+    if (post.author !== user) throw new RpcException({ code: status.PERMISSION_DENIED, message: 'You are not allowed to modify this post.' })
 
-    const result: Post = await this.service.update(id, data)
+    const result = await this.service.update(id, data)
 
     this.logger.info('PostsController#update.result %o', result)
 
@@ -126,9 +113,7 @@ export class PostsController {
   async destroy(query: IQuery): Promise<ICount> {
     this.logger.info('PostsController#destroy.call %o', query)
 
-    const count: number = await this.service.destroy({
-      where: !isEmpty(query.where) ? JSON.parse(query.where) : undefined
-    })
+    const count: number = await this.service.destroy({ where: parseWhere(query.where) })
 
     this.logger.info('PostsController#destroy.result %o', count)
 

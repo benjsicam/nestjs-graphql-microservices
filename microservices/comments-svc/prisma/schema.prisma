@@ -1,0 +1,34 @@
+// Prisma schema for the comments microservice.
+// Column names follow the snake_case layout created by the previous Sequelize models,
+// so an existing database can be baselined with `prisma migrate resolve --applied 0_init`.
+
+generator client {
+  provider             = "prisma-client"
+  output               = "../src/generated/prisma"
+  moduleFormat         = "cjs"
+  importFileExtension  = ""
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// A comment on a post.
+model Comment {
+  /// The identifier for the comment record.
+  id        String   @id @default(uuid(7)) @db.Uuid
+  /// The comment text.
+  text      String?
+  /// Ref: User. The author of the comment.
+  author    String?  @db.Uuid
+  /// Ref: Post. The post for which the comment is associated with.
+  post      String?  @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  /// Optimistic-locking version, incremented on every update.
+  version   Int      @default(0)
+
+  @@index([author], map: "comment_author")
+  @@index([post], map: "comment_post")
+  @@map("comments")
+}

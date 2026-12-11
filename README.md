@@ -45,7 +45,55 @@ This architecture implements the following Microservice Design Patterns:
 
 ### Persistence Layer
 
-PostgreSQL is used as the database and [Sequelize](https://sequelize.org) is used as the Object-Relational Mapper (ORM).
+[PostgreSQL](https://www.postgresql.org/) 19 is used as the database and [Prisma ORM](https://www.prisma.io/orm) 7 is used as the Object-Relational Mapper (ORM). Each database-backed microservice (users, posts, comments) owns its own database and keeps its schema in `prisma/schema.prisma`, with migrations under `prisma/migrations`. [Redis](https://redis.io/) 8 backs GraphQL subscriptions.
+
+The gateway still sends filters in the operator format the services always used (for example `{ "name": { "_iLike": "jane" } }`); each service translates it into a Prisma query. The supported operators are `_and`, `_or`, `_not`, `_eq`, `_ne`, `_is`, `_gt`, `_gte`, `_lt`, `_lte`, `_in`, `_notIn`, `_between`, `_notBetween`, `_like`, `_iLike`, `_notLike`, `_notILike`, `_startsWith`, `_endsWith` and `_substring`. Anything else is rejected with `INVALID_ARGUMENT`.
+
+#### Migrations
+
+Containers apply pending migrations with `prisma migrate deploy` when they start. Set `DB_MIGRATE=false` to run them separately instead, for example from a Kubernetes Job, with `npm run prisma:migrate`. To change a schema, edit `prisma/schema.prisma` and run `npm run prisma:migrate:dev -- --name <change>` against a development database.
+
+The services read the connection from `DATABASE_URL`, or build it from `DB_HOST`, `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD`, `DB_DATABASE` and `DB_SCHEMA`.
+
+#### Upgrading a database created by the Sequelize version
+
+The first migration (`0_init`) creates the same tables, columns and indexes that Sequelize created, so an existing database only needs to be marked as migrated once, from each service's folder:
+
+```bash
+npx prisma migrate resolve --applied 0_init
+```
+
+PostgreSQL 12 data files can't be opened by PostgreSQL 19. Move existing data with `pg_dump`/`pg_restore` or `pg_upgrade` before switching images. The 19 image also keeps its data under `/var/lib/postgresql` (the compose volumes now mount that path), so old compose volumes won't be picked up.
+
+## Health Checks
+
+Every microservice implements the standard [gRPC health checking protocol](https://github.com/grpc/grpc/blob/master/doc/health-checking.md) (`grpc.health.v1.Health`):
+
+* The empty service name, or the service's own name (such as `user.UsersService`), reports readiness: `SERVING` only when its database answers.
+* The `liveness` service name reports that the process is up without touching the database.
+
+Docker Compose checks them with [grpc_health_probe](https://github.com/grpc-ecosystem/grpc-health-probe), and the Kubernetes manifests use native gRPC probes (`liveness` for the liveness probe, the default for readiness).
+
+The API gateway serves `GET /healthz` (liveness) and `GET /readyz`, which returns 200 only when every microservice reports `SERVING` and 503 with each service's status otherwise.
+
+## Testing
+
+Each package has a Jest suite that fails below 90% statement, branch, function or line coverage:
+
+```bash
+npm run test:coverage
+```
+
+The database-backed services also have integration suites that run against a real PostgreSQL database (apply the migrations first):
+
+```bash
+npm run prisma:migrate
+npm run test:integration
+```
+
+The gateway's suite starts the whole GraphQL application in-process with in-memory fakes of the microservices, and covers queries, mutations, auth cookies, subscriptions and the health endpoints.
+
+[GitHub Actions](.github/workflows/ci.yml) runs lint, build, unit tests with the coverage gate and the integration suites for every package, then builds the Docker Compose stack and waits for every health check to pass. The per-service `.gitlab-ci.yml` files run the same tests on GitLab.
 
 ## Deployment
 
@@ -57,7 +105,7 @@ Deployment is done with containers in mind. A Docker Compose file along with Doc
 
 You must install the following on your local machine:
 
-1. Node.js (v24.x LTS)
+1. Node.js (v24.9 or later; Jest needs it to load the ESM-only NestJS 12 packages)
 2. Docker
 3. Docker Compose
 
@@ -82,7 +130,7 @@ You must install the following on your local machine:
 
 * [x] Add authorization
 * [ ] Add caching
-* [ ] Add health checks
-* [ ] Add unit tests
+* [x] Add health checks
+* [x] Add unit tests
 * [ ] Improve logging
 * [ ] Improve error handling

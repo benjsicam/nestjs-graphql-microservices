@@ -21,9 +21,10 @@ services:
       SMTP_PASS: "password"
     healthcheck:
       test: ["CMD", "/bin/grpc_health_probe", "-addr=:50051"]
-      interval: 30s
-      timeout: 10s
+      interval: 10s
+      timeout: 5s
       retries: 5
+      start_period: 15s
     restart: "on-failure"
 
 networks:

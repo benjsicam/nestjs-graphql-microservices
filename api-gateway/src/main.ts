@@ -21,6 +21,7 @@ async function main() {
   app.use(cookieParser())
 
   app.useLogger(app.get(Logger))
+  app.enableShutdownHooks()
 
   return app.listen(configService.get<number>('GRAPHQL_PORT'))
 }

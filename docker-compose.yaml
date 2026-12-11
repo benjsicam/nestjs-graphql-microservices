@@ -11,8 +11,10 @@ services:
     expose:
       - "50051"
     depends_on:
-      - "comments-db"
-      - "cache"
+      comments-db:
+        condition: service_healthy
+      cache:
+        condition: service_healthy
     environment:
       NODE_ENV: "test"
       GRPC_HOST: "0.0.0.0"
@@ -23,14 +25,15 @@ services:
       DB_PASSWORD: "postgres"
       DB_DATABASE: "postgres"
       DB_SCHEMA: "public"
-      DB_SYNC: true
+      DB_MIGRATE: "true"
       REDIS_HOST: "cache"
       REDIS_PORT: "6379"
     healthcheck:
       test: ["CMD", "/bin/grpc_health_probe", "-addr=:50051"]
-      interval: 30s
-      timeout: 10s
+      interval: 10s
+      timeout: 5s
       retries: 5
+      start_period: 30s
     restart: "on-failure"
 
   posts-svc:
@@ -45,8 +48,10 @@ services:
     expose:
       - "50051"
     depends_on:
-      - "posts-db"
-      - "cache"
+      posts-db:
+        condition: service_healthy
+      cache:
+        condition: service_healthy
     environment:
       NODE_ENV: "test"
       GRPC_HOST: "0.0.0.0"
@@ -57,14 +62,15 @@ services:
       DB_PASSWORD: "postgres"
       DB_DATABASE: "postgres"
       DB_SCHEMA: "public"
-      DB_SYNC: true
+      DB_MIGRATE: "true"
       REDIS_HOST: "cache"
       REDIS_PORT: "6379"
     healthcheck:
       test: ["CMD", "/bin/grpc_health_probe", "-addr=:50051"]
-      interval: 30s
-      timeout: 10s
+      interval: 10s
+      timeout: 5s
       retries: 5
+      start_period: 30s
     restart: "on-failure"
 
   users-svc:
@@ -79,8 +85,10 @@ services:
     expose:
       - "50051"
     depends_on:
-      - "users-db"
-      - "cache"
+      users-db:
+        condition: service_healthy
+      cache:
+        condition: service_healthy
     environment:
       NODE_ENV: "test"
       GRPC_HOST: "0.0.0.0"
@@ -91,14 +99,15 @@ services:
       DB_PASSWORD: "postgres"
       DB_DATABASE: "postgres"
       DB_SCHEMA: "public"
-      DB_SYNC: true
+      DB_MIGRATE: "true"
       REDIS_HOST: "cache"
       REDIS_PORT: "6379"
     healthcheck:
       test: ["CMD", "/bin/grpc_health_probe", "-addr=:50051"]
-      interval: 30s
-      timeout: 10s
+      interval: 10s
+      timeout: 5s
       retries: 5
+      start_period: 30s
     restart: "on-failure"
 
   mailer-svc:
@@ -122,9 +131,10 @@ services:
       SMTP_PASS: "password"
     healthcheck:
       test: ["CMD", "/bin/grpc_health_probe", "-addr=:50051"]
-      interval: 30s
-      timeout: 10s
+      interval: 10s
+      timeout: 5s
       retries: 5
+      start_period: 15s
     restart: "on-failure"
 
   api-gateway:
@@ -137,11 +147,16 @@ services:
     ports:
       - "3000:3000"
     depends_on:
-      - "cache"
-      - "comments-svc"
-      - "posts-svc"
-      - "users-svc"
-      - "mailer-svc"
+      cache:
+        condition: service_healthy
+      comments-svc:
+        condition: service_healthy
+      posts-svc:
+        condition: service_healthy
+      users-svc:
+        condition: service_healthy
+      mailer-svc:
+        condition: service_healthy
     environment:
       NODE_ENV: "test"
       GRAPHQL_PORT: "3000"
@@ -156,71 +171,75 @@ services:
       REDIS_HOST: "cache"
       REDIS_PORT: "6379"
     healthcheck:
-      test: ["CMD", "wget", "localhost:3000/healthz -q -O - > /dev/null 2>&1"]
-      interval: 30s
-      timeout: 10s
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:3000/readyz || exit 1"]
+      interval: 10s
+      timeout: 5s
       retries: 5
+      start_period: 15s
     restart: "on-failure"
 
   comments-db:
-    image: "postgres:12-alpine"
+    image: "postgres:19-alpine"
     container_name: "comments-db"
     networks:
       - "commentsdomain"
     expose:
       - "5432"
     volumes:
-      - commentsdata:/var/lib/postgresql/data
+      # PostgreSQL 18+ images keep data in a versioned subdirectory of /var/lib/postgresql
+      - commentsdata:/var/lib/postgresql
     environment:
       POSTGRES_USER: "postgres"
       POSTGRES_PASSWORD: "postgres"
     healthcheck:
-      test: ["CMD-SHELL", "sh -c 'pg_isready -U postgres'"]
-      interval: 30s
-      timeout: 30s
-      retries: 3
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     restart: "on-failure"
 
   posts-db:
-    image: "postgres:12-alpine"
+    image: "postgres:19-alpine"
     container_name: "posts-db"
     networks:
       - "postsdomain"
     expose:
       - "5432"
     volumes:
-      - postsdata:/var/lib/postgresql/data
+      # PostgreSQL 18+ images keep data in a versioned subdirectory of /var/lib/postgresql
+      - postsdata:/var/lib/postgresql
     environment:
       POSTGRES_USER: "postgres"
       POSTGRES_PASSWORD: "postgres"
     healthcheck:
-      test: ["CMD-SHELL", "sh -c 'pg_isready -U postgres'"]
-      interval: 30s
-      timeout: 30s
-      retries: 3
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     restart: "on-failure"
 
   users-db:
-    image: "postgres:12-alpine"
+    image: "postgres:19-alpine"
     container_name: "users-db"
     networks:
       - "usersdomain"
     expose:
       - "5432"
     volumes:
-      - usersdata:/var/lib/postgresql/data
+      # PostgreSQL 18+ images keep data in a versioned subdirectory of /var/lib/postgresql
+      - usersdata:/var/lib/postgresql
     environment:
       POSTGRES_USER: "postgres"
       POSTGRES_PASSWORD: "postgres"
     healthcheck:
-      test: ["CMD-SHELL", "sh -c 'pg_isready -U postgres'"]
-      interval: 30s
-      timeout: 30s
-      retries: 3
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     restart: "on-failure"
 
   cache:
-    image: "redis:5-alpine"
+    image: "redis:8.12-alpine"
     container_name: "redis-cache"
     networks:
       - "frontend"
@@ -228,10 +247,10 @@ services:
     expose:
       - "6379"
     healthcheck:
-      test: ["CMD-SHELL", "sh -c 'redis-cli PING'"]
-      interval: 30s
-      timeout: 30s
-      retries: 3
+      test: ["CMD", "redis-cli", "PING"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     restart: "on-failure"
 
 networks:

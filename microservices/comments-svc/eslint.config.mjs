@@ -6,7 +6,7 @@ import prettierRecommended from 'eslint-plugin-prettier/recommended'
 import globals from 'globals'
 
 export default tseslint.config(
-  { ignores: ['dist/**', 'node_modules/**', 'coverage/**', 'eslint.config.mjs', 'jest.config.js'] },
+  { ignores: ['dist/**', 'node_modules/**', 'coverage/**', 'src/generated/**', 'prisma.config.ts', 'eslint.config.mjs', 'jest.config.js'] },
   eslint.configs.recommended,
   tseslint.configs.recommended,
   importPlugin.flatConfigs.errors,

@@ -12,8 +12,8 @@ async function main() {
     transport: Transport.GRPC,
     options: {
       url: `${process.env.GRPC_HOST}:${process.env.GRPC_PORT}`,
-      package: 'mailer',
-      protoPath: join(__dirname, './_proto/mailer.proto'),
+      package: ['mailer', 'grpc.health.v1'],
+      protoPath: [join(__dirname, './_proto/mailer.proto'), join(__dirname, './_proto/health.proto')],
       loader: {
         keepCase: true,
         enums: String,
@@ -24,6 +24,7 @@ async function main() {
   })
 
   app.useLogger(app.get<Logger, LoggerService>(Logger))
+  app.enableShutdownHooks()
 
   return app.listen()
 }

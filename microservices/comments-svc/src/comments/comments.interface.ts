@@ -1,8 +1,5 @@
-import { FindOptions } from 'sequelize'
-
-import { Comment } from './comment.model'
 import { CommentDto } from './comment.dto'
-import { IFindAndPaginateOptions, IFindAndPaginateResult } from '../commons/find-and-paginate.interface'
+import { IFindAndPaginateOptions, IFindAndPaginateResult, IFindOptions } from '../commons/find-and-paginate.interface'
 
 export interface ICommentUpdateInput {
   id: string
@@ -10,11 +7,11 @@ export interface ICommentUpdateInput {
 }
 
 export interface ICommentsService {
-  find(query?: IFindAndPaginateOptions): Promise<IFindAndPaginateResult<Comment>>
-  findById(id: string): Promise<Comment>
-  findOne(query?: FindOptions): Promise<Comment>
-  count(query?: FindOptions): Promise<number>
-  create(comment: CommentDto): Promise<Comment>
-  update(id: string, comment: CommentDto): Promise<Comment>
-  destroy(query?: FindOptions): Promise<number>
+  find(query?: IFindAndPaginateOptions): Promise<IFindAndPaginateResult<CommentDto>>
+  findById(id: string): Promise<CommentDto | null>
+  findOne(query?: IFindOptions): Promise<CommentDto | null>
+  count(query?: IFindOptions): Promise<number>
+  create(comment: CommentDto): Promise<CommentDto>
+  update(id: string, comment: CommentDto): Promise<CommentDto>
+  destroy(query?: IFindOptions): Promise<number>
 }

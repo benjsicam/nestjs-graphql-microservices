@@ -1,8 +1,5 @@
-import { FindOptions } from 'sequelize'
-
-import { Post } from './post.model'
 import { PostDto } from './post.dto'
-import { IFindAndPaginateOptions, IFindAndPaginateResult } from '../commons/find-and-paginate.interface'
+import { IFindAndPaginateOptions, IFindAndPaginateResult, IFindOptions } from '../commons/find-and-paginate.interface'
 
 export interface IPostUpdateInput {
   id: string
@@ -10,11 +7,11 @@ export interface IPostUpdateInput {
 }
 
 export interface IPostsService {
-  find(query?: IFindAndPaginateOptions): Promise<IFindAndPaginateResult<Post>>
-  findById(id: string): Promise<Post>
-  findOne(query?: FindOptions): Promise<Post>
-  count(query?: FindOptions): Promise<number>
-  create(post: PostDto): Promise<Post>
-  update(id: string, post: PostDto): Promise<Post>
-  destroy(query?: FindOptions): Promise<number>
+  find(query?: IFindAndPaginateOptions): Promise<IFindAndPaginateResult<PostDto>>
+  findById(id: string): Promise<PostDto | null>
+  findOne(query?: IFindOptions): Promise<PostDto | null>
+  count(query?: IFindOptions): Promise<number>
+  create(post: PostDto): Promise<PostDto>
+  update(id: string, post: PostDto): Promise<PostDto>
+  destroy(query?: IFindOptions): Promise<number>
 }

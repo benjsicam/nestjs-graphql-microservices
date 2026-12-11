@@ -1,0 +1,131 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test ${{ matrix.package }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        package:
+          - api-gateway
+          - microservices/comments-svc
+          - microservices/mailer-svc
+          - microservices/posts-svc
+          - microservices/users-svc
+    defaults:
+      run:
+        working-directory: ${{ matrix.package }}
+    services:
+      postgres:
+        image: postgres:19-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:8.12-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli PING"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      NODE_ENV: test
+      DB_HOST: localhost
+      DB_PORT: "5432"
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
+      DB_DATABASE: postgres
+      DB_SCHEMA: public
+      REDIS_HOST: localhost
+      REDIS_PORT: "6379"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ${{ matrix.package }}/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build
+        run: npm run build
+
+      # Jest fails the run when statements, branches, functions or lines drop below 90% (see jest.config.js).
+      - name: Unit tests with coverage
+        run: npm run test:coverage
+
+      - name: Apply database migrations
+        if: hashFiles(format('{0}/prisma/schema.prisma', matrix.package)) != ''
+        run: npm run prisma:migrate
+
+      - name: Integration tests (PostgreSQL)
+        if: hashFiles(format('{0}/prisma/schema.prisma', matrix.package)) != ''
+        run: npm run test:integration
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-${{ strategy.job-index }}
+          path: ${{ matrix.package }}/coverage/
+          if-no-files-found: ignore
+
+  docker:
+    name: Docker compose health checks
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v7
+
+      # --wait returns only once every service with a healthcheck reports healthy,
+      # so this fails if any gRPC health probe or the gateway's /readyz check fails.
+      - name: Build and start the stack
+        run: docker compose up --build --detach --wait --wait-timeout 300
+
+      - name: Gateway readiness
+        run: curl --fail --silent --show-error http://localhost:3000/readyz
+
+      - name: GraphQL smoke test
+        run: |
+          curl --fail --silent --show-error http://localhost:3000/ \
+            -H 'content-type: application/json' -H 'apollo-require-preflight: true' \
+            -d '{"query":"mutation { signup(data: { name: \"CI\", email: \"ci@example.com\", password: \"ci-password-1\" }) { user { id email } } }"}' \
+            | tee /dev/stderr | grep -q '"email":"ci@example.com"'
+
+      - name: Show service status and logs
+        if: always()
+        run: |
+          docker compose ps
+          docker compose logs --no-color
+
+      - name: Tear down
+        if: always()
+        run: docker compose down --volumes

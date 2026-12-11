@@ -54,7 +54,7 @@ spec:
             timeoutSeconds: 10
           readinessProbe:
             httpGet:
-              path: /healthz
+              path: /readyz
               port: 3000
             initialDelaySeconds: 5
             periodSeconds: 30

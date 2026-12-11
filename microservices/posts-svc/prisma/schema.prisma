@@ -1,0 +1,37 @@
+// Prisma schema for the posts microservice.
+// Column names follow the snake_case layout created by the previous Sequelize models,
+// so an existing database can be baselined with `prisma migrate resolve --applied 0_init`.
+
+generator client {
+  provider             = "prisma-client"
+  output               = "../src/generated/prisma"
+  moduleFormat         = "cjs"
+  importFileExtension  = ""
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// A blog post.
+model Post {
+  /// The identifier for the post record.
+  id        String   @id @default(uuid(7)) @db.Uuid
+  /// The post title or topic.
+  title     String
+  /// The post body or contents.
+  body      String?
+  /// Denotes if the post is published or not.
+  published Boolean?
+  /// Ref: User. The author of the post.
+  author    String?  @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  /// Optimistic-locking version, incremented on every update.
+  version   Int      @default(0)
+
+  @@index([title], map: "post_title")
+  @@index([published], map: "post_published")
+  @@index([author], map: "post_author")
+  @@map("posts")
+}

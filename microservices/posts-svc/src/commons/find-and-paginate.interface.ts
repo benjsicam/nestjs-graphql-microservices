@@ -1,13 +1,19 @@
-import { FindAttributeOptions, OrderItem, WhereOptions } from 'sequelize'
-import { PaginationConnection } from 'sequelize-cursor-pagination'
+import { IPaginateResult } from './cursor-pagination'
 
-export interface IFindAndPaginateOptions {
-  attributes?: FindAttributeOptions
-  where?: WhereOptions
-  order?: OrderItem[]
+/**
+ * Query options in the format the gRPC controllers receive from the gateway.
+ * `where` uses the Sequelize operator-alias dialect and is translated to Prisma by the services.
+ */
+export interface IFindOptions {
+  attributes?: string[]
+  where?: Record<string, any>
+}
+
+export interface IFindAndPaginateOptions extends IFindOptions {
+  order?: string[][]
   limit?: number
   before?: string
   after?: string
 }
 
-export type IFindAndPaginateResult<T> = PaginationConnection<T>
+export type IFindAndPaginateResult<T> = IPaginateResult<T>

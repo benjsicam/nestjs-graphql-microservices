@@ -11,6 +11,7 @@ import { GraphQLJSONObject } from 'graphql-type-json'
 
 import { AuthModule } from './auth/auth.module'
 import { CommentsModule } from './comments/comments.module'
+import { HealthModule } from './health/health.module'
 import { PostsModule } from './posts/posts.module'
 import { UsersModule } from './users/users.module'
 
@@ -49,16 +50,19 @@ import { playgroundQuery } from './graphql/playground-query'
         },
         playground: false,
         plugins: [
+          // @nestjs/apollo 14 is ESM and sees @apollo/server's ESM typings while this CommonJS app sees the CJS ones;
+          // the plugin is the same object at runtime, only the duplicated declarations differ.
           ApolloServerPluginLandingPageLocalDefault({
             embed: true,
             includeCookies: true,
             document: playgroundQuery
-          })
+          }) as unknown as NonNullable<ApolloDriverConfig['plugins']>[number]
         ],
         context: ({ req, res }): any => ({ req, res })
       }),
       inject: [ConfigService, PinoLogger]
     }),
+    HealthModule,
     AuthModule,
     UsersModule,
     PostsModule,

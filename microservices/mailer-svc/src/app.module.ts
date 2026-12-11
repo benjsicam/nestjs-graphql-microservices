@@ -5,6 +5,7 @@ import { PugAdapter } from '@nestjs-modules/mailer/dist/adapters/pug.adapter'
 
 import { LoggerModule } from 'nestjs-pino'
 
+import { HealthModule } from './health/health.module'
 import { MailerModule } from './mailer/mailer.module'
 
 @Module({
@@ -44,6 +45,7 @@ import { MailerModule } from './mailer/mailer.module'
       }),
       inject: [ConfigService]
     }),
+    HealthModule,
     MailerModule
   ]
 })

@@ -1,0 +1,45 @@
+import { Controller } from '@nestjs/common'
+import { GrpcMethod } from '@nestjs/microservices'
+import { from, Observable } from 'rxjs'
+
+import { PrismaService } from '../prisma/prisma.service'
+
+export type ServingStatus = 'UNKNOWN' | 'SERVING' | 'NOT_SERVING' | 'SERVICE_UNKNOWN'
+
+export interface IHealthCheckRequest {
+  service?: string
+}
+
+export interface IHealthCheckResponse {
+  status: ServingStatus
+}
+
+/**
+ * Implements grpc.health.v1.Health so grpc_health_probe and Kubernetes gRPC probes can check the service.
+ *
+ * - '' (the whole server) and the service's own gRPC service name report readiness: SERVING only when the database answers.
+ * - 'liveness' reports that the process is up, without touching the database, so a database outage
+ *   takes pods out of rotation instead of restarting them.
+ */
+@Controller()
+export class HealthController {
+  static readonly LIVENESS = 'liveness'
+
+  static readonly SERVICES = ['', 'comment.CommentsService']
+
+  constructor(private readonly prisma: PrismaService) {}
+
+  @GrpcMethod('Health', 'Check')
+  async check({ service = '' }: IHealthCheckRequest = {}): Promise<IHealthCheckResponse> {
+    if (service === HealthController.LIVENESS) return { status: 'SERVING' }
+
+    if (!HealthController.SERVICES.includes(service)) return { status: 'SERVICE_UNKNOWN' }
+
+    return { status: (await this.prisma.isHealthy()) ? 'SERVING' : 'NOT_SERVING' }
+  }
+
+  @GrpcMethod('Health', 'Watch')
+  watch(request: IHealthCheckRequest): Observable<IHealthCheckResponse> {
+    return from(this.check(request))
+  }
+}

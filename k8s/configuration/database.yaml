@@ -12,4 +12,5 @@ data:
   DB_PASSWORD: <DB_PASSWORD>
   DB_DATABASE: <DB_DATABASE>
   DB_SCHEMA: cHVibGlj
-  DB_SYNC: dHJ1ZQ==
+  # "true": apply Prisma migrations when the container starts
+  DB_MIGRATE: dHJ1ZQ==

@@ -63,3 +63,7 @@ typings/
 
 # next.js build output
 .next
+
+# Generated Prisma clients
+**/src/generated/
+*.tsbuildinfo

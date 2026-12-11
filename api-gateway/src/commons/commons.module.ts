@@ -14,7 +14,8 @@ import { RedisPubSub } from 'graphql-redis-subscriptions'
           host: configService.get<string>('REDIS_HOST'),
           port: configService.get<number>('REDIS_PORT'),
           password: configService.get<string>('REDIS_PASSWORD'),
-          keyPrefix: configService.get<string>('NODE_ENV')
+          keyPrefix: configService.get<string>('NODE_ENV'),
+          lazyConnect: true
         }
 
         return new RedisPubSub({

@@ -1,49 +1,38 @@
-import { Controller, Inject } from '@nestjs/common'
-import { GrpcMethod } from '@nestjs/microservices'
-
-import { Metadata } from '@grpc/grpc-js'
 import { PinoLogger } from 'nestjs-pino'
-import { get, isEmpty, isNil } from 'lodash'
+import { Controller, Inject } from '@nestjs/common'
+import { GrpcMethod, RpcException } from '@nestjs/microservices'
+import { Metadata, status } from '@grpc/grpc-js'
+import { get, isEmpty } from 'lodash'
 
 import { ICount, IQuery } from '../commons/commons.interface'
 import { ICommentsService, ICommentUpdateInput } from './comments.interface'
 import { IFindPayload } from '../commons/cursor-pagination.interface'
+import { notFound } from '../commons/rpc-errors'
+import { parseWhere } from '../commons/query-parser'
 
-import { Comment } from './comment.model'
 import { CommentDto } from './comment.dto'
 
 @Controller()
 export class CommentsController {
   constructor(
-    @Inject('CommentsService')
-    private readonly service: ICommentsService,
+    @Inject('CommentsService') private readonly service: ICommentsService,
     private readonly logger: PinoLogger
   ) {
     logger.setContext(CommentsController.name)
   }
 
   @GrpcMethod('CommentsService', 'find')
-  async find(query: IQuery): Promise<IFindPayload<Comment>> {
+  async find(query: IQuery): Promise<IFindPayload<CommentDto>> {
     this.logger.info('CommentsController#findAll.call %o', query)
 
-    const { edges, pageInfo } = await this.service.find({
+    const result: IFindPayload<CommentDto> = await this.service.find({
       attributes: !isEmpty(query.select) ? ['id'].concat(query.select) : undefined,
-      where: !isEmpty(query.where) ? JSON.parse(query.where) : undefined,
-      order: !isEmpty(query.orderBy) ? [query.orderBy as [string, string]] : undefined,
-      limit: !isNil(query.limit) ? query.limit : 25,
+      where: parseWhere(query.where),
+      order: !isEmpty(query.orderBy) ? [query.orderBy] : undefined,
+      limit: query.limit > 0 ? query.limit : 25,
       before: !isEmpty(query.before) ? query.before : undefined,
       after: !isEmpty(query.after) ? query.after : undefined
     })
-
-    const result: IFindPayload<Comment> = {
-      edges,
-      pageInfo: {
-        startCursor: pageInfo.startCursor || '',
-        endCursor: pageInfo.endCursor || '',
-        hasNextPage: pageInfo.hasNextPage,
-        hasPreviousPage: pageInfo.hasPreviousPage
-      }
-    }
 
     this.logger.info('CommentsController#findAll.result %o', result)
 
@@ -51,30 +40,30 @@ export class CommentsController {
   }
 
   @GrpcMethod('CommentsService', 'findById')
-  async findById({ id }): Promise<Comment> {
+  async findById({ id }: { id: string }): Promise<CommentDto> {
     this.logger.info('CommentsController#findById.call %o', id)
 
-    const result: Comment = await this.service.findById(id)
+    const result = await this.service.findById(id)
 
     this.logger.info('CommentsController#findById.result %o', result)
 
-    if (isEmpty(result)) throw new Error('Record not found.')
+    if (isEmpty(result)) throw notFound()
 
     return result
   }
 
   @GrpcMethod('CommentsService', 'findOne')
-  async findOne(query: IQuery): Promise<Comment> {
+  async findOne(query: IQuery): Promise<CommentDto> {
     this.logger.info('CommentsController#findOne.call %o', query)
 
-    const result: Comment = await this.service.findOne({
+    const result = await this.service.findOne({
       attributes: !isEmpty(query.select) ? query.select : undefined,
-      where: !isEmpty(query.where) ? JSON.parse(query.where) : undefined
+      where: parseWhere(query.where)
     })
 
     this.logger.info('CommentsController#findOne.result %o', result)
 
-    if (isEmpty(result)) throw new Error('Record not found.')
+    if (isEmpty(result)) throw notFound()
 
     return result
   }
@@ -83,9 +72,7 @@ export class CommentsController {
   async count(query: IQuery): Promise<ICount> {
     this.logger.info('CommentsController#count.call %o', query)
 
-    const count: number = await this.service.count({
-      where: !isEmpty(query.where) ? JSON.parse(query.where) : undefined
-    })
+    const count: number = await this.service.count({ where: parseWhere(query.where) })
 
     this.logger.info('CommentsController#count.result %o', count)
 
@@ -93,10 +80,10 @@ export class CommentsController {
   }
 
   @GrpcMethod('CommentsService', 'create')
-  async create(data: CommentDto): Promise<Comment> {
+  async create(data: CommentDto): Promise<CommentDto> {
     this.logger.info('CommentsController#create.call %o', data)
 
-    const result: Comment = await this.service.create(data)
+    const result = await this.service.create(data)
 
     this.logger.info('CommentsController#create.result %o', result)
 
@@ -104,18 +91,18 @@ export class CommentsController {
   }
 
   @GrpcMethod('CommentsService', 'update')
-  async update(input: ICommentUpdateInput, metadata: Metadata): Promise<Comment> {
+  async update(input: ICommentUpdateInput, metadata: Metadata): Promise<CommentDto> {
     this.logger.info('CommentsController#update.call %o %o', input, metadata.getMap())
 
     const { id, data } = input
     const user: string = get(metadata.getMap(), 'user', '').toString()
-    const comment: Comment = await this.service.findById(id)
+    const comment = await this.service.findById(id)
 
-    if (isEmpty(comment)) throw new Error(`Comment record with ID ${id} not found.`)
+    if (isEmpty(comment)) throw notFound()
 
-    if (comment.author !== user) throw new Error('You are not allowed to modify this comment.')
+    if (comment.author !== user) throw new RpcException({ code: status.PERMISSION_DENIED, message: 'You are not allowed to modify this comment.' })
 
-    const result: Comment = await this.service.update(id, data)
+    const result = await this.service.update(id, data)
 
     this.logger.info('CommentsController#update.result %o', result)
 
@@ -126,9 +113,7 @@ export class CommentsController {
   async destroy(query: IQuery): Promise<ICount> {
     this.logger.info('CommentsController#destroy.call %o', query)
 
-    const count: number = await this.service.destroy({
-      where: !isEmpty(query.where) ? JSON.parse(query.where) : undefined
-    })
+    const count: number = await this.service.destroy({ where: parseWhere(query.where) })
 
     this.logger.info('CommentsController#destroy.result %o', count)
 

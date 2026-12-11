@@ -1,13 +1,14 @@
 import { PinoLogger } from 'nestjs-pino'
 import { Controller, Inject } from '@nestjs/common'
 import { GrpcMethod } from '@nestjs/microservices'
-import { isEmpty, isNil } from 'lodash'
+import { isEmpty } from 'lodash'
 
 import { ICount, IQuery } from '../commons/commons.interface'
 import { IUsersService } from './users.interface'
 import { IFindPayload } from '../commons/cursor-pagination.interface'
+import { notFound } from '../commons/rpc-errors'
+import { parseWhere } from '../commons/query-parser'
 
-import { User } from './user.model'
 import { UserDto } from './user.dto'
 
 @Controller()
@@ -20,27 +21,17 @@ export class UsersController {
   }
 
   @GrpcMethod('UsersService', 'find')
-  async find(query: IQuery): Promise<IFindPayload<User>> {
+  async find(query: IQuery): Promise<IFindPayload<UserDto>> {
     this.logger.info('UsersController#findAll.call %o', query)
 
-    const { edges, pageInfo } = await this.service.find({
+    const result: IFindPayload<UserDto> = await this.service.find({
       attributes: !isEmpty(query.select) ? ['id'].concat(query.select) : undefined,
-      where: !isEmpty(query.where) ? JSON.parse(query.where) : undefined,
-      order: !isEmpty(query.orderBy) ? [query.orderBy as [string, string]] : undefined,
-      limit: !isNil(query.limit) ? query.limit : 25,
+      where: parseWhere(query.where),
+      order: !isEmpty(query.orderBy) ? [query.orderBy] : undefined,
+      limit: query.limit > 0 ? query.limit : 25,
       before: !isEmpty(query.before) ? query.before : undefined,
       after: !isEmpty(query.after) ? query.after : undefined
     })
-
-    const result: IFindPayload<User> = {
-      edges,
-      pageInfo: {
-        startCursor: pageInfo.startCursor || '',
-        endCursor: pageInfo.endCursor || '',
-        hasNextPage: pageInfo.hasNextPage,
-        hasPreviousPage: pageInfo.hasPreviousPage
-      }
-    }
 
     this.logger.info('UsersController#findAll.result %o', result)
 
@@ -48,30 +39,30 @@ export class UsersController {
   }
 
   @GrpcMethod('UsersService', 'findById')
-  async findById({ id }): Promise<User> {
+  async findById({ id }: { id: string }): Promise<UserDto> {
     this.logger.info('UsersController#findById.call %o', id)
 
-    const result: User = await this.service.findById(id)
+    const result = await this.service.findById(id)
 
     this.logger.info('UsersController#findById.result %o', result)
 
-    if (isEmpty(result)) throw new Error('Record not found.')
+    if (isEmpty(result)) throw notFound()
 
     return result
   }
 
   @GrpcMethod('UsersService', 'findOne')
-  async findOne(query: IQuery): Promise<User> {
+  async findOne(query: IQuery): Promise<UserDto> {
     this.logger.info('UsersController#findOne.call %o', query)
 
-    const result: User = await this.service.findOne({
+    const result = await this.service.findOne({
       attributes: !isEmpty(query.select) ? query.select : undefined,
-      where: !isEmpty(query.where) ? JSON.parse(query.where) : undefined
+      where: parseWhere(query.where)
     })
 
     this.logger.info('UsersController#findOne.result %o', result)
 
-    if (isEmpty(result)) throw new Error('Record not found.')
+    if (isEmpty(result)) throw notFound()
 
     return result
   }
@@ -80,9 +71,7 @@ export class UsersController {
   async count(query: IQuery): Promise<ICount> {
     this.logger.info('UsersController#count.call %o', query)
 
-    const count: number = await this.service.count({
-      where: !isEmpty(query.where) ? JSON.parse(query.where) : undefined
-    })
+    const count: number = await this.service.count({ where: parseWhere(query.where) })
 
     this.logger.info('UsersController#count.result %o', count)
 
@@ -90,10 +79,10 @@ export class UsersController {
   }
 
   @GrpcMethod('UsersService', 'create')
-  async create(data: UserDto): Promise<User> {
+  async create(data: UserDto): Promise<UserDto> {
     this.logger.info('UsersController#create.call %o', data)
 
-    const result: User = await this.service.create(data)
+    const result = await this.service.create(data)
 
     this.logger.info('UsersController#create.result %o', result)
 
@@ -101,10 +90,10 @@ export class UsersController {
   }
 
   @GrpcMethod('UsersService', 'update')
-  async update({ id, data }): Promise<User> {
+  async update({ id, data }: { id: string; data: UserDto }): Promise<UserDto> {
     this.logger.info('UsersController#update.call %o %o', id, data)
 
-    const result: User = await this.service.update(id, data)
+    const result = await this.service.update(id, data)
 
     this.logger.info('UsersController#update.result %o', result)
 
@@ -115,9 +104,7 @@ export class UsersController {
   async destroy(query: IQuery): Promise<ICount> {
     this.logger.info('UsersController#destroy.call %o', query)
 
-    const count: number = await this.service.destroy({
-      where: !isEmpty(query.where) ? JSON.parse(query.where) : undefined
-    })
+    const count: number = await this.service.destroy({ where: parseWhere(query.where) })
 
     this.logger.info('UsersController#destroy.result %o', count)
 

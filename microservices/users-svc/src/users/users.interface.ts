@@ -1,15 +1,12 @@
-import { FindOptions } from 'sequelize'
-
-import { User } from './user.model'
 import { UserDto } from './user.dto'
-import { IFindAndPaginateOptions, IFindAndPaginateResult } from '../commons/find-and-paginate.interface'
+import { IFindAndPaginateOptions, IFindAndPaginateResult, IFindOptions } from '../commons/find-and-paginate.interface'
 
 export interface IUsersService {
-  find(query?: IFindAndPaginateOptions): Promise<IFindAndPaginateResult<User>>
-  findById(id: string): Promise<User>
-  findOne(query?: FindOptions): Promise<User>
-  count(query?: FindOptions): Promise<number>
-  create(comment: UserDto): Promise<User>
-  update(id: string, comment: UserDto): Promise<User>
-  destroy(query?: FindOptions): Promise<number>
+  find(query?: IFindAndPaginateOptions): Promise<IFindAndPaginateResult<UserDto>>
+  findById(id: string): Promise<UserDto | null>
+  findOne(query?: IFindOptions): Promise<UserDto | null>
+  count(query?: IFindOptions): Promise<number>
+  create(user: UserDto): Promise<UserDto>
+  update(id: string, user: UserDto): Promise<UserDto>
+  destroy(query?: IFindOptions): Promise<number>
 }

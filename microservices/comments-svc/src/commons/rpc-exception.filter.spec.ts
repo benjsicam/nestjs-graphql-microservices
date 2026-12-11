@@ -1,0 +1,14 @@
+import { status } from '@grpc/grpc-js'
+import { ArgumentsHost } from '@nestjs/common'
+import { lastValueFrom } from 'rxjs'
+
+import { QueryTranslationError } from './prisma-query'
+import { RpcExceptionFilter } from './rpc-exception.filter'
+
+describe('RpcExceptionFilter', () => {
+  const host = {} as ArgumentsHost
+
+  it('sends query errors as INVALID_ARGUMENT', async () => {
+    await expect(lastValueFrom(new RpcExceptionFilter().catch(new QueryTranslationError('bad'), host))).rejects.toEqual({ code: status.INVALID_ARGUMENT, message: 'bad' })
+  })
+})

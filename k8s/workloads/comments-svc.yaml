@@ -44,20 +44,17 @@ spec:
               containerPort: 50051
               protocol: TCP
           livenessProbe:
-            exec:
-              command:
-                - "/bin/grpc_health_probe"
-                - "-addr=:50051"
+            grpc:
+              port: 50051
+              service: liveness
             initialDelaySeconds: 10
             periodSeconds: 30
             successThreshold: 1
             failureThreshold: 3
             timeoutSeconds: 10
           readinessProbe:
-            exec:
-              command:
-                - "/bin/grpc_health_probe"
-                - "-addr=:50051"
+            grpc:
+              port: 50051
             initialDelaySeconds: 5
             periodSeconds: 30
             successThreshold: 1

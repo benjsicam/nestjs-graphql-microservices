@@ -41,50 +41,20 @@ test:
     - npm run lint
     - npm run test:coverage
   coverage: /All files[^|]*\|[^|]*\s+([\d\.]+)/
-  services:
-    - name: postgres:12-alpine
-      alias: db
-    - name: redis:5-alpine
-      alias: cache
-    - name: gitlab.com/benjsicam/comments-svc:latest
-      alias: comments-svc
-    - name: gitlab.com/benjsicam/posts-svc:latest
-      alias: posts-svc
-    - name: gitlab.com/benjsicam/users-svc:latest
-      alias: users-svc
-    - name: gitlab.com/benjsicam/mailer-svc:latest
-      alias: mailer-svc
+  artifacts:
+    when: always
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: coverage/cobertura-coverage.xml
   variables:
-    FF_NETWORK_PER_BUILD: 1
     NODE_ENV: "test"
-    GRAPHQL_PORT: "3000"
-    JWT_ACCESSTOKEN_SECRET: "Ga64EzaIG1mlP+FPsqz6bo+YK1qIBaY09toLd9fqb1w="
-    JWT_REFRESHTOKEN_SECRET: "VtWeuJo5cPrH1gzvLX0HwPkcbVVeMkV0/a2JFeP3hGE="
-    JWT_ISSUER: "application"
-    JWT_AUDIENCE: "public"
-    COMMENTS_SVC_URL: "comments-svc:50051"
-    POSTS_SVC_URL: "posts-svc:50051"
-    USERS_SVC_URL: "users-svc:50051"
-    MAILER_SVC_URL: "mailer-svc:50051"
-    GRPC_HOST: "0.0.0.0"
-    GRPC_PORT: "50051"
-    DB_HOST: "db"
-    DB_PORT: "5432"
-    DB_USERNAME: "postgres"
-    DB_PASSWORD: "postgres"
-    DB_DATABASE: "postgres"
-    DB_SCHEMA: "public"
-    REDIS_HOST: "cache"
-    REDIS_PORT: "6379"
-    POSTGRESQL_USERNAME: "postgres"
-    POSTGRESQL_PASSWORD: "postgres"
-    POSTGRESQL_DATABASE: "postgres"
   only:
     - dev
     - merge_requests
   tags:
     - docker
-  allow_failure: true
+  allow_failure: false
   when: always
 
 build:

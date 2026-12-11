@@ -1,0 +1,155 @@
+import { faker } from '@faker-js/faker'
+import { PinoLogger } from 'nestjs-pino'
+import { RpcException } from '@nestjs/microservices'
+
+import { PrismaService } from '../prisma/prisma.service'
+import { encodeCursor } from '../commons/cursor-pagination'
+import { CommentsService } from './comments.service'
+
+const makeRecord = (overrides: Record<string, any> = {}) => ({
+  id: faker.string.uuid(),
+  text: faker.lorem.sentence(),
+  author: faker.string.uuid(),
+  post: faker.string.uuid(),
+  createdAt: new Date('2026-01-01T00:00:00.000Z'),
+  updatedAt: new Date('2026-01-02T00:00:00.000Z'),
+  version: 0,
+  ...overrides
+})
+
+describe('CommentsService', () => {
+  let delegate: Record<string, jest.Mock>
+  let service: CommentsService
+
+  beforeEach(() => {
+    delegate = {
+      findMany: jest.fn(),
+      findUnique: jest.fn(),
+      findFirst: jest.fn(),
+      count: jest.fn(),
+      create: jest.fn(),
+      update: jest.fn(),
+      deleteMany: jest.fn()
+    }
+
+    const logger = { setContext: jest.fn(), info: jest.fn() } as unknown as PinoLogger
+
+    service = new CommentsService({ comment: delegate } as unknown as PrismaService, logger)
+  })
+
+  describe('find', () => {
+    it('translates the query and serializes the page', async () => {
+      const record = makeRecord()
+      delegate.findMany.mockResolvedValue([record])
+
+      const result = await service.find({ attributes: ['id', 'text'], where: { text: { _iLike: '%a%' } }, order: [['createdAt', 'DESC']], limit: 10 })
+
+      expect(delegate.findMany).toHaveBeenCalledWith({
+        where: { text: { contains: 'a', mode: 'insensitive' } },
+        select: { id: true, text: true },
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        take: 11
+      })
+      expect(result.edges).toEqual([{ node: { ...record, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-02T00:00:00.000Z' }, cursor: encodeCursor(record.id) }])
+      expect(result.pageInfo.hasNextPage).toBe(false)
+    })
+
+    it('works without a query', async () => {
+      delegate.findMany.mockResolvedValue([])
+
+      await expect(service.find()).resolves.toEqual(expect.objectContaining({ edges: [] }))
+    })
+  })
+
+  describe('findById', () => {
+    it('finds the record by id', async () => {
+      const record = makeRecord()
+      delegate.findUnique.mockResolvedValue(record)
+
+      await expect(service.findById(record.id)).resolves.toEqual(expect.objectContaining({ id: record.id, createdAt: '2026-01-01T00:00:00.000Z' }))
+      expect(delegate.findUnique).toHaveBeenCalledWith({ where: { id: record.id } })
+    })
+
+    it('returns null when missing', async () => {
+      delegate.findUnique.mockResolvedValue(null)
+
+      await expect(service.findById(faker.string.uuid())).resolves.toBeNull()
+    })
+  })
+
+  describe('findOne', () => {
+    it('translates where and select', async () => {
+      const record = makeRecord()
+      delegate.findFirst.mockResolvedValue(record)
+
+      await service.findOne({ attributes: ['post'], where: { post: record.post } })
+
+      expect(delegate.findFirst).toHaveBeenCalledWith({ where: { post: record.post }, select: { post: true } })
+    })
+
+    it('works without a query', async () => {
+      delegate.findFirst.mockResolvedValue(null)
+
+      await expect(service.findOne()).resolves.toBeNull()
+      expect(delegate.findFirst).toHaveBeenCalledWith({ where: undefined, select: undefined })
+    })
+  })
+
+  describe('count', () => {
+    it('counts matching records', async () => {
+      delegate.count.mockResolvedValue(3)
+
+      await expect(service.count({ where: { version: { _gt: 20 } } })).resolves.toBe(3)
+      expect(delegate.count).toHaveBeenCalledWith({ where: { version: { gt: 20 } } })
+    })
+
+    it('counts everything without a query', async () => {
+      delegate.count.mockResolvedValue(7)
+
+      await expect(service.count()).resolves.toBe(7)
+    })
+  })
+
+  describe('create', () => {
+    it('creates the record from writable fields only', async () => {
+      const record = makeRecord()
+      delegate.create.mockResolvedValue(record)
+
+      await service.create({ id: 'ignored', text: record.text, author: record.author, post: record.post, version: 9 })
+
+      expect(delegate.create).toHaveBeenCalledWith({ data: { text: record.text, author: record.author, post: record.post } })
+    })
+  })
+
+  describe('update', () => {
+    it('updates the record and bumps the version', async () => {
+      const record = makeRecord({ version: 1 })
+      delegate.findUnique.mockResolvedValue({ id: record.id })
+      delegate.update.mockResolvedValue(record)
+
+      await expect(service.update(record.id, { text: record.text, createdAt: 'ignored' })).resolves.toEqual(expect.objectContaining({ version: 1 }))
+      expect(delegate.update).toHaveBeenCalledWith({ where: { id: record.id }, data: { text: record.text, version: { increment: 1 } } })
+    })
+
+    it('throws NOT_FOUND when the record does not exist', async () => {
+      delegate.findUnique.mockResolvedValue(null)
+
+      await expect(service.update(faker.string.uuid(), { text: 'x' })).rejects.toBeInstanceOf(RpcException)
+      expect(delegate.update).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('destroy', () => {
+    it('deletes matching records', async () => {
+      delegate.deleteMany.mockResolvedValue({ count: 2 })
+
+      await expect(service.destroy({ where: { id: 'a' } })).resolves.toBe(2)
+      expect(delegate.deleteMany).toHaveBeenCalledWith({ where: { id: 'a' } })
+    })
+
+    it('refuses to delete everything', async () => {
+      await expect(service.destroy()).rejects.toThrow('A where clause is required.')
+      expect(delegate.deleteMany).not.toHaveBeenCalled()
+    })
+  })
+})

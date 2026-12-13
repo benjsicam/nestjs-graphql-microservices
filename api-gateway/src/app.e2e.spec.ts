@@ -123,18 +123,42 @@ describe('API gateway (end to end)', () => {
   describe('CSRF prevention', () => {
     it.each([
       ['a form POST', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'query=mutation%20%7B%20logout%20%7D' }],
+      ['a text/plain POST', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify({ query: 'mutation { logout }' }) }],
       ['a GET without a preflight header', { method: 'GET' }]
     ])('refuses %s', async (_, init: RequestInit) => {
       const response = await fetch(init.method === 'GET' ? `${url}?query=%7B%20postCount%20%7D` : url, init)
 
-      expect(response.status).toBe(400)
+      expect(response.status).toBe(403)
       expect(response.headers.getSetCookie()).toEqual([])
+      await expect(response.json()).resolves.toEqual({ errors: [{ message: 'Required CSRF header(s) not present' }] })
     })
 
-    it('answers a GET that carries a preflight header', async () => {
-      const response = await fetch(`${url}?query=%7B%20postCount%20%7D`, { headers: { 'apollo-require-preflight': 'true' } })
+    it.each(['apollo-require-preflight', 'mercurius-require-preflight', 'x-graphql-yoga-csrf'])('answers a GET that carries %s', async (header) => {
+      const response = await fetch(`${url}?query=%7B%20postCount%20%7D`, { headers: { [header]: 'true' } })
 
       await expect(response.json()).resolves.toEqual({ data: { postCount: 0 } })
+    })
+
+    // The application's CORS policy applies, not Yoga's default, which would let any site read responses with the
+    // user's cookies
+    it('does not allow other origins to send credentials', async () => {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: 'https://elsewhere.example' },
+        body: JSON.stringify({ query: '{ postCount }' })
+      })
+
+      expect(response.headers.get('access-control-allow-origin')).toBe('*')
+    })
+  })
+
+  describe('GraphiQL', () => {
+    it('is served on /graphiql, with subscriptions over WebSocket', async () => {
+      const response = await fetch(`${url}graphiql`)
+
+      expect(response.status).toBe(200)
+      expect(response.headers.get('content-type')).toBe('text/html; charset=utf-8')
+      await expect(response.text()).resolves.toContain('"subscriptionsProtocol":"WS"')
     })
   })
 
@@ -404,6 +428,18 @@ describe('API gateway (end to end)', () => {
       await gql('mutation($data: CreateCommentInput!) { createComment(data: $data) { comment { id } } }', { data: { text: 'Here', post: postId } }, cookie)
 
       await expect(commentAdded).resolves.toEqual({ data: { commentAdded: { text: 'Here' } } })
+    })
+
+    it('answers queries over the socket too', async () => {
+      client = createClient({ url: url.replace('http', 'ws'), webSocketImpl: WebSocket })
+
+      await expect(next('{ postCount }')).resolves.toEqual({ data: { postCount: 0 } })
+    })
+
+    it('refuses an invalid subscription', async () => {
+      client = createClient({ url: url.replace('http', 'ws'), webSocketImpl: WebSocket })
+
+      await expect(next('subscription { nope }')).rejects.toEqual([expect.objectContaining({ message: 'Cannot query field "nope" on type "Subscription".' })])
     })
   })
 })

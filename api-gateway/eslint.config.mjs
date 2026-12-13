@@ -35,6 +35,9 @@ export default tseslint.config(
       '@typescript-eslint/no-unused-vars': ['error', { args: 'none' }],
       'class-methods-use-this': 'off',
       'import/prefer-default-export': 'off',
+      // The node resolver doesn't read package.json "exports", which is the only way to reach graphql-ws/use/ws.
+      // TypeScript still checks the import.
+      'import/no-unresolved': ['error', { ignore: ['^graphql-ws/use/'] }],
       'import/extensions': ['error', 'ignorePackages', { js: 'never', jsx: 'never', ts: 'never', tsx: 'never' }],
       'prettier/prettier': [
         'error',

@@ -39,7 +39,7 @@ This architecture implements the following Microservice Design Patterns:
 
 [NestJS + GraphQL](https://nestjs.com/) acts as the API Layer for the architecture. It takes care of listening for client requests and calling the appropriate back-end microservice to fulfill them.
 
-The gateway is [code first](https://docs.nestjs.com/graphql/quick-start#code-first): the schema is generated from the decorated model, input and args classes and the resolvers in `api-gateway/src`, and served by [Mercurius](https://mercurius.dev/) on Fastify. `api-gateway/src/graphql/__snapshots__/schema.spec.ts.snap` holds the generated schema, so a pull request that changes the API shows the change there; after reviewing it, update the snapshot with `npm test -- -u` in `api-gateway`.
+The gateway is [code first](https://docs.nestjs.com/graphql/quick-start#code-first): the schema is generated from the decorated model, input and args classes and the resolvers in `api-gateway/src`, and served by [GraphQL Yoga](https://the-guild.dev/graphql/yoga-server) on Fastify. `api-gateway/src/graphql/__snapshots__/schema.spec.ts.snap` holds the generated schema, so a pull request that changes the API shows the change there; after reviewing it, update the snapshot with `npm test -- -u` in `api-gateway`.
 
 ### Microservice Layer
 
@@ -146,7 +146,7 @@ You must install the following on your local machine:
 
 2. Once it is done, the GraphQL API will be running on [http://localhost:3000](http://localhost:3000) and GraphiQL on [http://localhost:3000/graphiql](http://localhost:3000/graphiql). Subscriptions use the `graphql-ws` protocol on the same endpoint. Sample operations to paste into GraphiQL are in [`api-gateway/src/graphql/examples.graphql`](api-gateway/src/graphql/examples.graphql).
 
-   Requests must be JSON (`content-type: application/json`), or carry a `mercurius-require-preflight` (or `apollo-require-preflight`) header, so that other sites cannot send them from a browser with the user's cookies.
+   Requests must be JSON (`content-type: application/json`), or carry an `x-graphql-yoga-csrf` (or `apollo-require-preflight`, or `mercurius-require-preflight`) header, so that other sites cannot send them from a browser with the user's cookies.
 
 ### Make targets
 

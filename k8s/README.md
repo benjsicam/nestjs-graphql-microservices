@@ -6,7 +6,8 @@ Plain manifests composed with [Kustomize](https://kustomize.io/) (built into `ku
 k8s/
 ├── base/                     # environment-agnostic
 │   ├── kustomization.yaml
-│   ├── network-policies.yaml # default-deny ingress, then gateway <- world, services <- gateway, pgbouncer <- db services
+│   ├── network-policies.yaml # default-deny ingress, then web app and gateway <- world, services <- gateway, pgbouncer <- db services
+│   ├── web-app/              # Deployment (nginx), Service, HTTPRoute (app host, /graphql -> api-gateway), HPA, PDB, ServiceAccount
 │   ├── api-gateway/          # Deployment, Service, HTTPRoute, HPA, VPA, PDB, ServiceAccount, config.env
 │   ├── users-svc/            # Deployment, Service, HPA, VPA, PDB, ServiceAccount, config.env
 │   ├── posts-svc/
@@ -20,7 +21,7 @@ k8s/
         ├── kustomization.yaml  # namespace, images, secrets, patches
         ├── namespace.yaml      # Pod Security "restricted" enforced
         ├── hpa-patch.yaml      # replica bounds
-        ├── route-patch.yaml    # public hostname
+        ├── route-patch.yaml    # public hostnames (API and web app)
         └── secrets/*.env.example
 ```
 
@@ -29,7 +30,7 @@ k8s/
 * Kubernetes 1.35 or later (in-place pod resize is GA there; 1.33/1.34 have it as beta).
 * [metrics-server](https://github.com/kubernetes-sigs/metrics-server), for the HorizontalPodAutoscalers.
 * [Vertical Pod Autoscaler](https://github.com/kubernetes/autoscaler/tree/master/vertical-pod-autoscaler) 1.6 or later, for `InPlaceOrRecreate`.
-* A [Gateway API](https://gateway-api.sigs.k8s.io/) implementation with a Gateway named `public` in `gateway-system` that has an `https` listener. TLS is terminated there (for example with cert-manager's Gateway support). Change `parentRefs` in `base/api-gateway/httproute.yaml` if yours is named differently.
+* A [Gateway API](https://gateway-api.sigs.k8s.io/) implementation with a Gateway named `public` in `gateway-system` that has an `https` listener. TLS is terminated there (for example with cert-manager's Gateway support). Change `parentRefs` in `base/api-gateway/httproute.yaml` and `base/web-app/httproute.yaml` if yours is named differently. The implementation must support `URLRewrite` and WebSocket upgrades (Envoy Gateway, Istio, Cilium, NGINX Gateway Fabric and most others do).
 * A CNI that enforces NetworkPolicy (Calico, Cilium, ...).
 
 ## Deploy
@@ -51,6 +52,12 @@ Postgres and Redis are not part of these manifests: use managed services or thei
 
 * `cache` (api-gateway): rate limits, refresh sessions, per-account token versions, password reset tokens and subscriptions. Set `maxmemory-policy noeviction`: an evicted token version would make revoked tokens valid again, and an evicted rate limit count would reset the limit.
 * `entity-cache` (users-svc, posts-svc, comments-svc): the read cache of records by id. Set a `maxmemory` and `maxmemory-policy allkeys-lru`, and no persistence: everything in it can be read again from Postgres. `CACHE_TTL_SECONDS` in each service's `config.env` sets how long a record stays cached. In the `database` secret, `DB_HOST` stays `pgbouncer` and `DB_DIRECT_HOST`/`DB_DIRECT_PORT` name the Postgres server (see below).
+
+## Web app
+
+The web app has a host of its own (`app.example.com`, `dev.app.example.com` and `stg.app.example.com` in the overlays' `route-patch.yaml`). Its HTTPRoute sends `/graphql` to api-gateway, rewritten to the gateway's `/` (subscriptions included), and every other path to the web-app pods, so the API is on the app's own origin: the `SameSite=Strict` cookies go with every request, and the gateway needs no `CORS_ORIGINS`. Each overlay sets the gateway's `PASSWORD_RESET_URL` to the reset page on its host; keep the two in step when you change the hostname. The gateway also stays reachable on its own host, for GraphiQL outside production and for other clients.
+
+nginx runs as UID 101 with a read-only root filesystem (its pid and temporary files go to an `emptyDir` on `/tmp`), and needs about 64 MiB.
 
 ## Connection pooling
 
@@ -75,6 +82,7 @@ Starting requests, sized from what each service does (users-svc idles at about 5
 
 | Service      | CPU request | Memory (request = limit) | VPA memory range | Replicas dev / stg / prod |
 |--------------|-------------|--------------------------|------------------|---------------------------|
+| web-app      | 50m         | 64Mi                     | none             | 1-2 / 2-4 / 3-10          |
 | api-gateway  | 250m        | 384Mi                    | 256Mi - 1Gi      | 1-3 / 2-6 / 3-20          |
 | users-svc    | 150m        | 256Mi                    | 192Mi - 768Mi    | 1-3 / 2-4 / 3-12          |
 | posts-svc    | 100m        | 256Mi                    | 192Mi - 768Mi    | 1-3 / 2-4 / 3-12          |

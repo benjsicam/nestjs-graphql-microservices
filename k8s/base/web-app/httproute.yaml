@@ -1,0 +1,49 @@
+# The web app's host. Its pages and files come from web-app, and /graphql, over HTTP
+# and WebSocket alike, from api-gateway's endpoint (/): the API is on the app's own
+# origin, so the SameSite=Strict auth cookies go with every request and no CORS is
+# needed. The Host header is kept, as the gateway accepts a subscription's WebSocket
+# only from a page on its own host. Each overlay sets the hostname; keep the gateway's
+# PASSWORD_RESET_URL on it.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: web-app
+spec:
+  parentRefs:
+    - name: public
+      namespace: gateway-system
+      sectionName: https
+  hostnames:
+    - app.example.com
+  rules:
+    - matches:
+        - path:
+            type: Exact
+            value: /graphql
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /
+        - type: ResponseHeaderModifier
+          responseHeaderModifier:
+            set:
+              - name: Strict-Transport-Security
+                value: max-age=31536000; includeSubDomains
+      backendRefs:
+        - name: api-gateway
+          port: 80
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      filters:
+        - type: ResponseHeaderModifier
+          responseHeaderModifier:
+            set:
+              - name: Strict-Transport-Security
+                value: max-age=31536000; includeSubDomains
+      backendRefs:
+        - name: web-app
+          port: 80

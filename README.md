@@ -1,6 +1,6 @@
 # NestJS GraphQL API + gRPC microservices
 
-This project is a [monorepo](https://gomonorepo.org/) containing a [GraphQL](https://graphql.org/) API with [gRPC](https://grpc.io/) back-end microservices built using the [NestJS framework](https://nestjs.com/). This project is mainly used for learning/trial and boilerplate purposes only.
+This project is a [monorepo](https://gomonorepo.org/) containing a [GraphQL](https://graphql.org/) API with [gRPC](https://grpc.io/) back-end microservices built using the [NestJS framework](https://nestjs.com/), and a [React](https://react.dev/) web app that uses it. This project is mainly used for learning/trial and boilerplate purposes only.
 
 ## Graph Model
 
@@ -34,6 +34,16 @@ This architecture implements the following Microservice Design Patterns:
 6. [Database per Service](https://microservices.io/patterns/data/database-per-service.html)
 
 ## Layers
+
+### Web Layer
+
+`web-app/` is a single-page blog built with [React](https://react.dev/) 19 and [Vite](https://vite.dev/): sign up, log in and out, forgot and reset password, the account (profile, email, password, deletion), the feed of published posts with title search, a post with its comments, writing, editing, drafting and deleting posts, editing and deleting comments, and each author's page. New posts and comments appear live, through the `postAdded` and `commentAdded` subscriptions.
+
+- **Same origin.** The app calls the API at `/graphql` on its own origin, so the `SameSite=Strict` auth cookies go with every request and no CORS is needed. The Vite dev server, nginx (Docker Compose) and the Kubernetes HTTPRoute forward `/graphql` to the gateway's `/`, over HTTP and WebSocket alike, keeping the `Host` header (the gateway accepts a subscription's WebSocket only from a page on its own host).
+- **Sessions.** An operation refused with `UNAUTHENTICATED` triggers one `refreshToken` call, however many failed together (a refresh token works only once), and is sent again; if the refresh fails, the app shows the user as logged out.
+- **Typed operations.** The gateway's tests keep its schema in [`api-gateway/schema.graphql`](api-gateway/schema.graphql) (the test fails when the file no longer matches the code). [GraphQL Code Generator](https://the-guild.dev/graphql/codegen) types every operation in `web-app/src` against it into `web-app/src/graphql/generated/`, which is committed; CI fails when either is out of date. After changing the schema or an operation, run `make schema`.
+- **Data.** [TanStack Query](https://tanstack.com/query) caches the results; lists load a page at a time with the connections' cursors. Routing is [React Router](https://reactrouter.com/).
+- **Serving.** The image is [nginx-unprivileged](https://github.com/nginx/docker-nginx-unprivileged): non-root, read-only root filesystem, a Content-Security-Policy that allows only the app's own origin, hashed assets cached for a year and `index.html` revalidated on every visit.
 
 ### API Layer
 
@@ -190,19 +200,21 @@ npm run prisma:migrate
 npm run test:integration
 ```
 
+The web app's suite renders the whole app in [jsdom](https://github.com/jsdom/jsdom) with [Testing Library](https://testing-library.com/), answering its GraphQL requests with per-operation fakes and publishing subscription events in memory, and covers every page and flow: signup, login, logout, session expiry and refresh, password reset, the account forms, the feed, search, paging, live posts and comments, and writing, editing and deleting posts and comments.
+
 The gateway's suite starts the whole GraphQL application in-process with in-memory fakes of the microservices and Redis ([`ioredis-mock`](https://github.com/stipsan/ioredis-mock), which runs the Lua scripts), sends its GraphQL operations over HTTP with [Supertest](https://github.com/forwardemail/supertest) (subscriptions over a `graphql-ws` WebSocket), and covers queries, mutations, auth cookies, refresh token rotation and revocation, revocation on email and password change, password resets, the mails of each action, rate limits, CSRF prevention, CORS, limits, error masking, subscriptions and the health endpoints. It also checks the sample operations in `api-gateway/src/graphql/examples.graphql` against the schema and the operation limits, and the gateway's behaviour with `NODE_ENV=production`.
 
-[GitHub Actions](.github/workflows/ci.yml) runs lint, build, unit tests with the coverage gate and the integration suites for every package, then builds the Docker Compose stack and waits for every health check to pass. [Another workflow](.github/workflows/k8s.yml) builds every Kustomize overlay and validates it with kubeconform. All CI/CD runs on GitHub Actions.
+[GitHub Actions](.github/workflows/ci.yml) runs lint, build, unit tests with the coverage gate and the integration suites for every package, checks that the web app's generated GraphQL types are current, then builds the Docker Compose stack and waits for every health check to pass. [Another workflow](.github/workflows/k8s.yml) builds every Kustomize overlay and validates it with kubeconform. All CI/CD runs on GitHub Actions.
 
 ## Deployment
 
-Deployment is done with containers in mind. A Docker Compose file along with Dockerfiles for the GraphQL API Gateway and each microservice are given to run the whole thing on any machine. For production, [k8s/](k8s/README.md) has Kustomize manifests with dev, staging and prod overlays, horizontal (CPU) and vertical (memory) autoscaling, and hardened pod settings; see its README for prerequisites and sizing. [Istio](https://istio.io/) or another service mesh adds per-request gRPC load balancing, distributed tracing and other observability.
+Deployment is done with containers in mind. A Docker Compose file along with Dockerfiles for the web app, the GraphQL API Gateway and each microservice are given to run the whole thing on any machine. For production, [k8s/](k8s/README.md) has Kustomize manifests with dev, staging and prod overlays, horizontal (CPU) and vertical (memory) autoscaling, and hardened pod settings; see its README for prerequisites and sizing. [Istio](https://istio.io/) or another service mesh adds per-request gRPC load balancing, distributed tracing and other observability.
 
 ### Continuous delivery
 
 The [Deploy workflow](.github/workflows/deploy.yml) starts when CI passes on `master` (or by hand from the Actions tab, for the tip of `master`):
 
-1. It builds the five images and pushes them to GitHub Container Registry as `ghcr.io/benjsicam/nestjs-graphql-microservices/<service>`, tagged with the full commit SHA and `latest`, with signed build provenance (`gh attestation verify oci://<image>:<sha> -R benjsicam/nestjs-graphql-microservices`).
+1. It builds the six images and pushes them to GitHub Container Registry as `ghcr.io/benjsicam/nestjs-graphql-microservices/<service>`, tagged with the full commit SHA and `latest`, with signed build provenance (`gh attestation verify oci://<image>:<sha> -R benjsicam/nestjs-graphql-microservices`).
 2. It deploys to the `dev`, then `staging`, then `prod` [GitHub Environment](https://docs.github.com/actions/deployment/targeting-different-environments/using-environments-for-deployment): for each it [writes the secret files, pins every image to the commit and applies the Kustomize overlay](.github/workflows/deploy-environment.yml) (namespaces `dev`, `stg` and `prod`), then waits for every Deployment to roll out.
 
 One-time setup in the repository's **Settings**:
@@ -220,7 +232,7 @@ One-time setup in the repository's **Settings**:
   | `SMTP_ENV`     | The contents of `secrets/smtp.env`                                                                                                            |
 
   An optional `APP_URL` environment variable is shown as the deployment's link.
-* **Packages**: GitHub Container Registry packages start private. Either make the five packages public, or give each namespace an image pull secret for `ghcr.io` (a token with `read:packages`) and reference it from the service accounts.
+* **Packages**: GitHub Container Registry packages start private. Either make the six packages public, or give each namespace an image pull secret for `ghcr.io` (a token with `read:packages`) and reference it from the service accounts.
 
 ## How to Run
 
@@ -237,9 +249,11 @@ You must install the following on your local machine:
 
 1. On the Terminal, go into the project's root folder (`cd /project/root/folder`) and execute `make start` (or `npm start`, which calls it). It will install all npm dependencies for all projects, lint the code, transpile the code, build the artifacts (Docker images) and run all of them via Docker Compose.
 
-2. Once it is done, the GraphQL API will be running on [http://localhost:3000](http://localhost:3000) and GraphiQL on [http://localhost:3000/graphiql](http://localhost:3000/graphiql). Subscriptions use the `graphql-ws` protocol on the same endpoint. Sample operations to paste into GraphiQL are in [`api-gateway/src/graphql/examples.graphql`](api-gateway/src/graphql/examples.graphql).
+2. Once it is done, the web app will be running on [http://localhost:8080](http://localhost:8080), and the GraphQL API on [http://localhost:3000](http://localhost:3000) and GraphiQL on [http://localhost:3000/graphiql](http://localhost:3000/graphiql). Subscriptions use the `graphql-ws` protocol on the same endpoint. Sample operations to paste into GraphiQL are in [`api-gateway/src/graphql/examples.graphql`](api-gateway/src/graphql/examples.graphql).
 
-   Mails are caught by Mailpit: read them on [http://localhost:8025](http://localhost:8025).
+   Mails are caught by Mailpit: read them on [http://localhost:8025](http://localhost:8025). Password reset links lead to the web app.
+
+3. To work on the web app with hot reload, keep the stack running and run `make web-dev`: the Vite dev server on [http://localhost:5173](http://localhost:5173) forwards `/graphql` to the gateway on port 3000 (or `GATEWAY_URL`). The gateway's `PASSWORD_RESET_URL` still points at port 8080.
 
    Requests must be JSON (`content-type: application/json`) or carry an `x-graphql-yoga-csrf` header (see [Security](#security)).
 
@@ -249,9 +263,11 @@ The root `Makefile` holds the project-wide tasks. Run `make help` to list them. 
 
 | Target | npm script | What it does |
 | --- | --- | --- |
-| `make install` | `npm run install` | Installs npm dependencies in the gateway and every microservice |
+| `make install` | `npm run install` | Installs npm dependencies in the web app, the gateway and every microservice |
 | `make lint` | `npm run lint` | Lints every package and fixes what ESLint can fix |
-| `make build` | `npm run build` | Copies the shared `.proto` files into every package and compiles it |
+| `make build` | `npm run build` | Copies the shared `.proto` files into every gRPC package and compiles every package |
+| `make schema` | | Writes the gateway's schema to `api-gateway/schema.graphql` and regenerates the web app's GraphQL types |
+| `make web-dev` | | Runs the web app's dev server on port 5173, forwarding `/graphql` to the gateway |
 | `make docker-build` | `npm run docker:build` | Builds the Docker images |
 | `make docker-start` | `npm run docker:start` | Starts all containers with Docker Compose |
 | `make docker-teardown` | `npm run docker:teardown` | Stops and removes the containers |

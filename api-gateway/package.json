@@ -17,9 +17,16 @@
     "typecheck": "tsc --noEmit --incremental false -p tsconfig.json"
   },
   "dependencies": {
+    "@escape.tech/graphql-armor-block-field-suggestions": "^3.0.2",
+    "@escape.tech/graphql-armor-max-aliases": "^2.6.3",
+    "@escape.tech/graphql-armor-max-depth": "^2.4.3",
+    "@escape.tech/graphql-armor-max-directives": "^2.3.2",
+    "@escape.tech/graphql-armor-max-tokens": "^2.5.2",
     "@fastify/cookie": "^11.1.5",
+    "@fastify/helmet": "^13.2.1",
     "@graphql-yoga/nestjs": "^5.2.0",
     "@graphql-yoga/plugin-csrf-prevention": "^4.2.0",
+    "@graphql-yoga/plugin-disable-introspection": "^3.2.0",
     "@grpc/grpc-js": "^1.14.7",
     "@grpc/proto-loader": "^0.8.1",
     "@nestjs/common": "^12.6.3",

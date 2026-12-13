@@ -51,6 +51,11 @@ describe('QueryUtils', () => {
   })
 
   describe('page', () => {
+    it.each([0, -1, 101])('refuses a page size of %d', (size) => {
+      expect(() => utils.page({ first: size })).toThrow('first and last must be between 1 and 100.')
+      expect(() => utils.page({ last: size, before: 'cursor' })).toThrow('first and last must be between 1 and 100.')
+    })
+
     const cursor = faker.string.alphanumeric(16)
 
     it('takes the first records', () => {

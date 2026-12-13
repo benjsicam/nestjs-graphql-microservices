@@ -2,6 +2,10 @@ import { isEmpty, isNil } from 'lodash'
 import { Injectable } from '@nestjs/common'
 
 import { IQuery } from '../commons/commons.interface'
+import { userInputError } from '../graphql/errors'
+
+/** The most records one connection field returns. Without `first` or `last`, the microservices return 25. */
+export const MAX_PAGE_SIZE = 100
 
 type WhereInput = Record<string, any>
 
@@ -57,6 +61,10 @@ export class QueryUtils {
    * Turns Relay connection arguments into a page: `first` records after `after`, or `last` records before `before`.
    */
   page({ first, last, before, after }: IConnectionArgs): Pick<IQuery, 'take' | 'before' | 'after'> {
+    for (const size of [first, last]) {
+      if (!isNil(size) && (size < 1 || size > MAX_PAGE_SIZE)) throw userInputError(`first and last must be between 1 and ${MAX_PAGE_SIZE}.`)
+    }
+
     if (!isEmpty(after)) return { take: first ?? undefined, after }
 
     if (!isEmpty(before)) return { take: last ?? undefined, before }

@@ -140,7 +140,7 @@ jobs:
       - name: GraphQL smoke test
         run: |
           curl --fail --silent --show-error http://localhost:3000/ \
-            -H 'content-type: application/json' -H 'apollo-require-preflight: true' \
+            -H 'content-type: application/json' \
             -d '{"query":"mutation { signup(data: { name: \"CI\", email: \"ci@example.com\", password: \"ci-password-1\" }) { user { id email } } }"}' \
             | tee /dev/stderr | grep -q '"email":"ci@example.com"'
 

@@ -1,8 +1,9 @@
 import { Module } from '@nestjs/common'
 import { ConfigModule, ConfigService } from '@nestjs/config'
 import { GraphQLModule } from '@nestjs/graphql'
-import { YogaDriverConfig } from '@graphql-yoga/nestjs'
+import { blockFieldSuggestionsPlugin } from '@escape.tech/graphql-armor-block-field-suggestions'
 import { useCSRFPrevention } from '@graphql-yoga/plugin-csrf-prevention'
+import { useDisableIntrospection } from '@graphql-yoga/plugin-disable-introspection'
 
 import { LoggerModule } from 'nestjs-pino'
 
@@ -12,8 +13,11 @@ import { HealthModule } from './health/health.module'
 import { PostsModule } from './posts/posts.module'
 import { UsersModule } from './users/users.module'
 
+import { maskError } from './graphql/errors'
 import { GraphiQLController } from './graphql/graphiql.controller'
-import { YogaWebSocketDriver } from './graphql/yoga.driver'
+import { limitPlugins } from './graphql/limits'
+import { CSRF_HEADER, corsOptions, parseOrigins } from './graphql/security'
+import { YogaWebSocketDriver, YogaWebSocketDriverConfig } from './graphql/yoga.driver'
 
 @Module({
   imports: [
@@ -27,29 +31,39 @@ import { YogaWebSocketDriver } from './graphql/yoga.driver'
       }),
       inject: [ConfigService]
     }),
-    GraphQLModule.forRoot<YogaDriverConfig<'fastify'>>({
+    GraphQLModule.forRootAsync<YogaWebSocketDriverConfig>({
       driver: YogaWebSocketDriver,
-      path: '/',
-      // Code first: the schema is built in memory from the decorated classes and resolvers.
-      // graphql/schema.spec.ts keeps a printed copy of it under test.
-      autoSchemaFile: true,
-      // GraphiQL is served on /graphiql by GraphiQLController, and the API's path answers only GraphQL requests
-      graphiql: false,
-      landingPage: false,
-      // CORS is the application's (main.ts), not Yoga's, whose default allows any origin with credentials
-      cors: false,
-      // Resolver errors reach clients with their message, as they did before Yoga, which masks them by default
-      maskedErrors: false,
-      plugins: [
-        // Refuses requests a browser could send cross-site without a CORS preflight: a GraphQL request must be JSON
-        // or carry one of these headers. The names Apollo Server and Mercurius used are kept for existing clients.
-        useCSRFPrevention({
-          requestHeaders: ['x-graphql-yoga-csrf', 'apollo-require-preflight', 'x-apollo-operation-name', 'mercurius-require-preflight', 'x-mercurius-operation-name']
-        })
-      ],
-      // Guards read `req`, and the auth resolver sets cookies on `res`, the Fastify reply.
-      // Over WebSocket, `req` is the upgrade request and there is no reply.
-      context: ({ req, reply }) => ({ req, res: reply })
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (configService: ConfigService): YogaWebSocketDriverConfig => {
+        const production = configService.get<string>('NODE_ENV') === 'production'
+        const allowedOrigins = parseOrigins(configService.get<string>('CORS_ORIGINS'))
+
+        return {
+          path: '/',
+          // Code first: the schema is built in memory from the decorated classes and resolvers
+          autoSchemaFile: true,
+          // GraphQL requests only: GraphiQL is on /graphiql (GraphiQLController), and there are no file uploads
+          graphiql: false,
+          landingPage: false,
+          multipart: false,
+          // Credentialed CORS for the allowed origins only
+          cors: corsOptions(allowedOrigins),
+          // Origins allowed to open subscriptions
+          allowedOrigins,
+          maskedErrors: { maskError },
+          plugins: [
+            // A request must be JSON or carry the CSRF header, which a cross-site page cannot send without passing CORS
+            useCSRFPrevention({ requestHeaders: [CSRF_HEADER] }),
+            ...limitPlugins(),
+            // In production, the schema is not discoverable: no introspection, no "Did you mean" in errors
+            ...(production ? [useDisableIntrospection(), blockFieldSuggestionsPlugin()] : [])
+          ],
+          // Guards read `req`, and the auth resolver sets cookies on `res`, the Fastify reply.
+          // Over WebSocket, `req` is the handshake request and there is no reply.
+          context: ({ req, reply }) => ({ req, res: reply })
+        }
+      }
     }),
     HealthModule,
     AuthModule,

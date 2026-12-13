@@ -5,43 +5,31 @@ import { ExecutionArgs } from 'graphql'
 import { useServer } from 'graphql-ws/use/ws'
 import { WebSocketServer } from 'ws'
 
+import { BODY_LIMIT, isAllowedOrigin } from './security'
+
+export type YogaWebSocketDriverConfig = YogaDriverConfig<'fastify'> & {
+  /** Origins besides the gateway's own whose pages may open subscriptions (see security.ts) */
+  allowedOrigins: string[]
+}
+
 type Disposable = ReturnType<typeof useServer>
 
 /**
  * GraphQL Yoga on Fastify, with subscriptions over WebSocket (the graphql-ws protocol) on the GraphQL endpoint.
  *
- * @graphql-yoga/nestjs only serves HTTP: since its v4 it leaves WebSockets to the application. The sockets are run by
- * graphql-ws, which hands every subscription to Yoga, so that it goes through the same plugins, context and error
- * handling as an HTTP request.
+ * HTTP requests: Yoga runs in a Fastify context of its own, whose only body parser reads the body as bytes, within
+ * BODY_LIMIT, so that Yoga parses it itself and sees the content type the client sent. Yoga's CSRF prevention relies
+ * on it: given a body Fastify had already parsed, Yoga would take any request for JSON.
+ *
+ * WebSockets: graphql-ws hands every operation to Yoga, so that it goes through the same plugins (limits, error
+ * masking, introspection), context and schema as an HTTP request. Browsers send cookies with a WebSocket handshake
+ * but no CORS preflight, so a handshake from a page on an origin that is not allowed is refused.
  */
 @Injectable()
 export class YogaWebSocketDriver extends YogaDriver<'fastify'> {
   private webSocketServer?: Disposable
 
-  /**
-   * Serves Yoga as @graphql-yoga/nestjs does, but in a Fastify context of its own that leaves request bodies unparsed,
-   * so that Yoga reads them itself. Yoga is handed a body Fastify has already parsed as if it had been sent as JSON,
-   * whatever its content type: a form POST would then pass as a JSON request, through CSRF prevention.
-   */
-  protected override registerFastify({ conditionalSchema, ...options }: YogaDriverConfig<'fastify'>): void {
-    const app: FastifyInstance = this.httpAdapterHost.httpAdapter.getInstance()
-    const yoga = this.createYogaServer<'fastify'>(conditionalSchema, options)
-
-    app.register(async (instance) => {
-      instance.removeAllContentTypeParsers()
-      instance.addContentTypeParser('*', (_request, _payload, done) => done(null))
-
-      instance.all(yoga.graphqlEndpoint, async (req, reply) => {
-        const response = await yoga.handleNodeRequestAndResponse(req, reply, { req, reply })
-
-        for (const [key, value] of response.headers.entries()) reply.header(key, value)
-
-        return reply.status(response.status).send(response.body)
-      })
-    })
-  }
-
-  public override async start(options: YogaDriverConfig<'fastify'>): Promise<void> {
+  public override async start({ allowedOrigins, ...options }: YogaWebSocketDriverConfig): Promise<void> {
     await super.start(options)
 
     const yoga = this.yoga
@@ -72,9 +60,35 @@ export class YogaWebSocketDriver extends YogaDriver<'fastify'> {
           return errors.length ? errors : args
         }
       },
-      // Fastify's server already exists, though it may not be listening yet
-      new WebSocketServer({ server: this.httpAdapterHost.httpAdapter.getHttpServer(), path: yoga.graphqlEndpoint })
+      new WebSocketServer({
+        // Fastify's server already exists, though it may not be listening yet
+        server: this.httpAdapterHost.httpAdapter.getHttpServer(),
+        path: yoga.graphqlEndpoint,
+        maxPayload: BODY_LIMIT,
+        verifyClient: ({ origin, req }) => isAllowedOrigin(origin, req.headers.host, allowedOrigins)
+      })
     )
+  }
+
+  protected override registerFastify({ conditionalSchema, ...options }: YogaDriverConfig<'fastify'>): void {
+    const app: FastifyInstance = this.httpAdapterHost.httpAdapter.getInstance()
+    const yoga = this.createYogaServer<'fastify'>(conditionalSchema, options)
+
+    app.register(async (instance) => {
+      instance.removeAllContentTypeParsers()
+      instance.addContentTypeParser('*', { parseAs: 'buffer', bodyLimit: BODY_LIMIT }, (_request, body, done) => done(null, body))
+
+      instance.all(yoga.graphqlEndpoint, async (req, reply) => {
+        const response = await yoga.handleNodeRequestAndResponse(req, reply, { req, reply })
+
+        // Whether a response may be shared depends on the Origin header (see security.ts)
+        reply.header('vary', 'Origin')
+
+        for (const [key, value] of response.headers.entries()) reply.header(key, value)
+
+        return reply.status(response.status).send(response.body)
+      })
+    })
   }
 
   // Closes the sockets of open subscriptions, which would otherwise keep the HTTP server from closing

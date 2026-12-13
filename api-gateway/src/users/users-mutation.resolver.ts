@@ -9,6 +9,7 @@ import { IUsersService } from './users.interface'
 import { User, UserPayload, DeleteAccountPayload } from './user.model'
 import { UpdateProfileInput, UpdateEmailInput, UpdatePasswordInput } from './user.inputs'
 
+import { userInputError } from '../graphql/errors'
 import { PasswordUtils } from '../utils/password.utils'
 import { GqlAuthGuard } from '../auth/gql-auth.guard'
 import { CurrentUser } from '../auth/user.decorator'
@@ -56,11 +57,11 @@ export class UsersMutationResolver implements OnModuleInit {
       })
     )
 
-    if (count >= 1) throw new Error('Email taken')
+    if (count >= 1) throw userInputError('Email taken')
 
     const isSame: boolean = await this.passwordUtils.compare(data.currentPassword, user.password)
 
-    if (!isSame) throw new Error('Error updating email. Kindly check the email or password provided')
+    if (!isSame) throw userInputError('Error updating email. Kindly check the email or password provided')
 
     const updatedUser: User = await lastValueFrom(
       this.usersService.update({
@@ -81,7 +82,7 @@ export class UsersMutationResolver implements OnModuleInit {
     const isConfirmed: boolean = data.newPassword === data.confirmPassword
 
     if (!isSame || !isConfirmed) {
-      throw new Error('Error updating password. Kindly check your passwords.')
+      throw userInputError('Error updating password. Kindly check your passwords.')
     }
 
     const password: string = await this.passwordUtils.hash(data.newPassword)

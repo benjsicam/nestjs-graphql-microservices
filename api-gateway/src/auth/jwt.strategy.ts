@@ -25,6 +25,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') implements On
       secretOrKey: configService.get<string>('JWT_ACCESSTOKEN_SECRET'),
       issuer: configService.get<string>('JWT_ISSUER'),
       audience: configService.get<string>('JWT_AUDIENCE'),
+      algorithms: ['HS256'],
       jwtFromRequest: ExtractJwt.fromExtractors([(req) => get(req, 'cookies.access-token')])
     })
 
@@ -37,11 +38,12 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') implements On
     this.usersService = this.usersServiceClient.getService<IUsersService>('UsersService')
   }
 
-  async validate(payload: any): Promise<User> {
+  // A token of an account that no longer exists is refused (401) like an invalid one
+  async validate(payload: any): Promise<User | null> {
     return lastValueFrom(
       this.usersService.findUnique({
         id: payload.sub
       })
-    )
+    ).catch(() => null)
   }
 }

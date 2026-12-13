@@ -8,6 +8,9 @@ import { Observable, of, throwError } from 'rxjs'
 
 type Row = Record<string, any>
 
+/** An error as @grpc/grpc-js gives it to the gateway: the status code, and the service's message in `details` */
+const grpcError = (code: number, details: string): Error => Object.assign(new Error(`${code} ${details}`), { code, details })
+
 const fieldMatches = (value: unknown, filter: unknown): boolean => {
   if (filter === null || typeof filter !== 'object') return value === filter
 
@@ -55,7 +58,7 @@ export class FakeService {
 
     const row = this.rows.find((candidate) => candidate.id === id)
 
-    return row ? of(row) : throwError(() => new Error('Record not found.'))
+    return row ? of(row) : throwError(() => grpcError(5, 'Record not found.'))
   }
 
   findFirst(query: Row = {}): Observable<Row> {
@@ -63,7 +66,7 @@ export class FakeService {
 
     const row = this.rows.find((candidate) => matches(candidate, parse(query.where)))
 
-    return row ? of(row) : throwError(() => new Error('Record not found.'))
+    return row ? of(row) : throwError(() => grpcError(5, 'Record not found.'))
   }
 
   count(query: Row = {}): Observable<{ count: number }> {
@@ -88,10 +91,10 @@ export class FakeService {
 
     const row = this.rows.find((candidate) => candidate.id === id)
 
-    if (!row) return throwError(() => new Error('Record not found.'))
+    if (!row) return throwError(() => grpcError(5, 'Record not found.'))
 
     if (metadata && row.author !== undefined && row.author !== metadata.get('user')[0]) {
-      return throwError(() => new Error('You are not allowed to modify this record.'))
+      return throwError(() => grpcError(7, 'You are not allowed to modify this record.'))
     }
 
     Object.assign(row, data, { version: row.version + 1, updatedAt: new Date().toISOString() })

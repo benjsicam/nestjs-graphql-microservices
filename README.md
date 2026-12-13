@@ -39,7 +39,20 @@ This architecture implements the following Microservice Design Patterns:
 
 [NestJS + GraphQL](https://nestjs.com/) acts as the API Layer for the architecture. It takes care of listening for client requests and calling the appropriate back-end microservice to fulfill them.
 
-The gateway is [code first](https://docs.nestjs.com/graphql/quick-start#code-first): the schema is generated from the decorated model, input and args classes and the resolvers in `api-gateway/src`, and served by [GraphQL Yoga](https://the-guild.dev/graphql/yoga-server) on Fastify. `api-gateway/src/graphql/__snapshots__/schema.spec.ts.snap` holds the generated schema, so a pull request that changes the API shows the change there; after reviewing it, update the snapshot with `npm test -- -u` in `api-gateway`.
+The gateway is [code first](https://docs.nestjs.com/graphql/quick-start#code-first): the schema is generated from the decorated model, input and args classes and the resolvers in `api-gateway/src`, and served by [GraphQL Yoga](https://the-guild.dev/graphql/yoga-server) on Fastify, with subscriptions over WebSocket ([`graphql-ws`](https://github.com/enisdenjo/graphql-ws)).
+
+#### Security
+
+The gateway authenticates with HTTP-only cookies, so it guards against other sites using them:
+
+- **CSRF**: a GraphQL request must be JSON (`content-type: application/json`) or carry an `x-graphql-yoga-csrf` header. Browsers send neither cross-site without a CORS preflight.
+- **CORS**: only the origins in `CORS_ORIGINS` (comma-separated, e.g. `https://app.example.com`) may call the API from a browser, with credentials. None by default: GraphiQL, on the gateway's own origin, needs none. The cookies are `SameSite=Strict`, so a front end on another origin must be on the same site (e.g. `app.example.com` for `api.example.com`).
+- **WebSockets**: a subscription socket opened from a page on another origin that is not allowed is refused.
+- **Cookies**: `HttpOnly`, `SameSite=Strict`, and `Secure` when `NODE_ENV=production`.
+- **Limits**: request bodies and WebSocket messages up to 1 MiB; operations up to 1000 tokens, depth 10, 15 aliases and 50 directives; connection pages of 1 to 100 records (25 by default).
+- **Errors**: errors the client caused (bad input, 401/403, records not found or not theirs) are shown with an `extensions.code`; anything else is replaced with `Unexpected error.` and logged.
+- **Production** (`NODE_ENV=production`): no introspection, no field suggestions in errors, no GraphiQL.
+- Security headers on every response (`@fastify/helmet`).
 
 ### Microservice Layer
 
@@ -121,7 +134,7 @@ npm run prisma:migrate
 npm run test:integration
 ```
 
-The gateway's suite starts the whole GraphQL application in-process with in-memory fakes of the microservices, and covers queries, mutations, auth cookies, CSRF prevention, subscriptions and the health endpoints. It also checks the generated schema against its snapshot and the sample operations in `api-gateway/src/graphql/examples.graphql` against the schema.
+The gateway's suite starts the whole GraphQL application in-process with in-memory fakes of the microservices, and covers queries, mutations, auth cookies, CSRF prevention, CORS, limits, error masking, subscriptions and the health endpoints. It also checks the sample operations in `api-gateway/src/graphql/examples.graphql` against the schema and the operation limits, and the gateway's behaviour with `NODE_ENV=production`.
 
 [GitHub Actions](.github/workflows/ci.yml) runs lint, build, unit tests with the coverage gate and the integration suites for every package, then builds the Docker Compose stack and waits for every health check to pass. The per-service `.gitlab-ci.yml` files run the same tests on GitLab.
 
@@ -146,7 +159,7 @@ You must install the following on your local machine:
 
 2. Once it is done, the GraphQL API will be running on [http://localhost:3000](http://localhost:3000) and GraphiQL on [http://localhost:3000/graphiql](http://localhost:3000/graphiql). Subscriptions use the `graphql-ws` protocol on the same endpoint. Sample operations to paste into GraphiQL are in [`api-gateway/src/graphql/examples.graphql`](api-gateway/src/graphql/examples.graphql).
 
-   Requests must be JSON (`content-type: application/json`), or carry an `x-graphql-yoga-csrf` (or `apollo-require-preflight`, or `mercurius-require-preflight`) header, so that other sites cannot send them from a browser with the user's cookies.
+   Requests must be JSON (`content-type: application/json`) or carry an `x-graphql-yoga-csrf` header (see [Security](#security)).
 
 ### Make targets
 

@@ -14,7 +14,7 @@ module.exports = {
       statements: 90
     }
   },
-  collectCoverageFrom: ['**/*.ts', '!main.ts', '!testing/**', '!graphql/generate-typings.ts', '!graphql/typings.ts', '!**/*.spec.ts', '!**/*.interface.ts', '!**/*.dto.ts'],
+  collectCoverageFrom: ['**/*.ts', '!main.ts', '!testing/**', '!**/*.spec.ts', '!**/*.interface.ts', '!**/*.dto.ts'],
   coverageReporters: ['text', 'text-summary', 'lcov', 'cobertura'],
   coverageDirectory: '<rootDir>/../coverage',
   rootDir: 'src',

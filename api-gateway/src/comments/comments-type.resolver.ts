@@ -5,12 +5,13 @@ import { Resolver, Parent, ResolveField } from '@nestjs/graphql'
 
 import { PinoLogger } from 'nestjs-pino'
 
-import { CommentDto } from './comment.dto'
+import { Comment } from './comment.model'
 import { IPostsService } from '../posts/posts.interface'
+import { Post } from '../posts/post.model'
 import { IUsersService } from '../users/users.interface'
-import { Post, User } from '../graphql/typings'
+import { User } from '../users/user.model'
 
-@Resolver('Comment')
+@Resolver(() => Comment)
 export class CommentsTypeResolver implements OnModuleInit {
   constructor(
     @Inject('PostsServiceClient')
@@ -33,8 +34,8 @@ export class CommentsTypeResolver implements OnModuleInit {
     this.usersService = this.usersServiceClient.getService<IUsersService>('UsersService')
   }
 
-  @ResolveField('author')
-  async getAuthor(@Parent() comment: CommentDto): Promise<User> {
+  @ResolveField('author', () => User)
+  async getAuthor(@Parent() comment: Comment): Promise<User> {
     return lastValueFrom(
       this.usersService.findUnique({
         id: comment.author
@@ -42,8 +43,8 @@ export class CommentsTypeResolver implements OnModuleInit {
     )
   }
 
-  @ResolveField('post')
-  async getPost(@Parent() comment: CommentDto): Promise<Post> {
+  @ResolveField('post', () => Post)
+  async getPost(@Parent() comment: Comment): Promise<Post> {
     return lastValueFrom(
       this.postsService.findUnique({
         id: comment.post

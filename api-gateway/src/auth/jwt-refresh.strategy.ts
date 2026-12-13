@@ -9,7 +9,7 @@ import { get } from 'lodash'
 import { Strategy, ExtractJwt } from 'passport-jwt'
 
 import { IUsersService } from '../users/users.interface'
-import { User } from '../graphql/typings'
+import { User } from '../users/user.model'
 
 @Injectable()
 export class JwtRefreshStrategy extends PassportStrategy(Strategy, 'jwt-refresh') implements OnModuleInit {

@@ -1,12 +1,12 @@
 import { Inject } from '@nestjs/common'
-import { Resolver, Subscription } from '@nestjs/graphql'
+import { Args, ID, Resolver, Subscription } from '@nestjs/graphql'
 
 import { PinoLogger } from 'nestjs-pino'
 import { PubSub } from 'graphql-subscriptions'
 
-import { Comment } from '../graphql/typings'
+import { Comment } from './comment.model'
 
-@Resolver()
+@Resolver(() => Comment)
 export class CommentsSubscriptionResolver {
   constructor(
     @Inject('PubSubService')
@@ -17,11 +17,12 @@ export class CommentsSubscriptionResolver {
     logger.setContext(CommentsSubscriptionResolver.name)
   }
 
-  @Subscription('commentAdded', {
+  // `post` is only declared here: the filter reads it from the subscription's variables
+  @Subscription(() => Comment, {
     resolve: (value: Comment) => value,
     filter: (payload: Comment, variables: Record<string, any>) => payload.post === variables.post
   })
-  commentAdded(): AsyncIterableIterator<unknown> {
+  commentAdded(@Args('post', { type: () => ID }) post: string): AsyncIterableIterator<unknown> {
     return this.pubSubService.asyncIterableIterator('commentAdded')
   }
 }

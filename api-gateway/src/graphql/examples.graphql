@@ -1,4 +1,7 @@
-export const playgroundQuery = `mutation signup {
+# Sample operations for GraphiQL (http://localhost:3000/graphiql): copy one into the editor and run it.
+# graphql/schema.spec.ts checks that each of them is valid against the schema.
+
+mutation signup {
   signup(
     data: {
       name: "Sample User"
@@ -671,5 +674,3 @@ mutation deleteAccount {
     count
   }
 }
-
-`

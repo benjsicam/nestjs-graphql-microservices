@@ -4,6 +4,6 @@
   "compilerOptions": {
     "builder": "swc",
     "typeCheck": true,
-    "assets": ["**/*.proto", "**/*.graphql"]
+    "assets": ["**/*.proto"]
   }
 }

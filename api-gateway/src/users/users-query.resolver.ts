@@ -1,18 +1,19 @@
 import { Inject, OnModuleInit, UseGuards } from '@nestjs/common'
 import { lastValueFrom } from 'rxjs'
 import { ClientGrpcProxy } from '@nestjs/microservices'
-import { Query, Resolver, Args } from '@nestjs/graphql'
+import { Query, Resolver, Args, ID, Int } from '@nestjs/graphql'
 
 import { PinoLogger } from 'nestjs-pino'
 
 import { IUsersService } from './users.interface'
-import { User, UsersConnection, UserOrderByInput, UserWhereInput } from '../graphql/typings'
+import { User, UsersConnection } from './user.model'
+import { UserCountArgs, UsersArgs } from './user.args'
 
 import { QueryUtils } from '../utils/query.utils'
 import { GqlAuthGuard } from '../auth/gql-auth.guard'
 import { CurrentUser } from '../auth/user.decorator'
 
-@Resolver('User')
+@Resolver(() => User)
 export class UsersQueryResolver implements OnModuleInit {
   constructor(
     @Inject('UsersServiceClient')
@@ -31,35 +32,27 @@ export class UsersQueryResolver implements OnModuleInit {
     this.usersService = this.usersServiceClient.getService<IUsersService>('UsersService')
   }
 
-  @Query('users')
+  @Query(() => UsersConnection, { name: 'users', nullable: true })
   @UseGuards(GqlAuthGuard)
-  async getUsers(
-    @Args('q') q: string,
-    @Args('first') first: number,
-    @Args('last') last: number,
-    @Args('before') before: string,
-    @Args('after') after: string,
-    @Args('where') where: UserWhereInput,
-    @Args('orderBy') orderBy: UserOrderByInput[]
-  ): Promise<UsersConnection> {
+  async getUsers(@Args() { q, first, last, before, after, where, orderBy }: UsersArgs): Promise<UsersConnection> {
     return lastValueFrom(this.usersService.findMany(this.queryUtils.findMany([this.queryUtils.search('name', q), where], orderBy, { first, last, before, after })))
   }
 
-  @Query('user')
+  @Query(() => User, { name: 'user' })
   @UseGuards(GqlAuthGuard)
-  async getUser(@Args('id') id: string): Promise<User> {
+  async getUser(@Args('id', { type: () => ID }) id: string): Promise<User> {
     return lastValueFrom(this.usersService.findUnique({ id }))
   }
 
-  @Query('userCount')
+  @Query(() => Int, { name: 'userCount' })
   @UseGuards(GqlAuthGuard)
-  async getUserCount(@Args('q') q: string, @Args('where') where: UserWhereInput): Promise<number> {
+  async getUserCount(@Args() { q, where }: UserCountArgs): Promise<number> {
     const { count } = await lastValueFrom(this.usersService.count({ where: this.queryUtils.where(this.queryUtils.search('name', q), where) }))
 
     return count
   }
 
-  @Query('me')
+  @Query(() => User, { name: 'me' })
   @UseGuards(GqlAuthGuard)
   async getProfile(@CurrentUser() user: User): Promise<User> {
     return lastValueFrom(this.usersService.findUnique({ id: user.id }))

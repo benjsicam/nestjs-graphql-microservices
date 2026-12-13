@@ -4,9 +4,9 @@ import { Resolver, Subscription } from '@nestjs/graphql'
 import { PinoLogger } from 'nestjs-pino'
 import { PubSub } from 'graphql-subscriptions'
 
-import { Post } from '../graphql/typings'
+import { Post } from './post.model'
 
-@Resolver()
+@Resolver(() => Post)
 export class PostsSubscriptionResolver {
   constructor(
     @Inject('PubSubService')
@@ -17,7 +17,7 @@ export class PostsSubscriptionResolver {
     logger.setContext(PostsSubscriptionResolver.name)
   }
 
-  @Subscription('postAdded', {
+  @Subscription(() => Post, {
     resolve: (value: Post) => value
   })
   postAdded(): AsyncIterableIterator<unknown> {

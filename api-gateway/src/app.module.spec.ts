@@ -17,7 +17,8 @@ describe('AppModule', () => {
       POSTS_SVC_URL: 'localhost:50052',
       COMMENTS_SVC_URL: 'localhost:50053',
       REDIS_HOST: 'localhost',
-      REDIS_PORT: '6379'
+      REDIS_PORT: '6379',
+      PASSWORD_RESET_URL: 'https://app.example.com/reset-password'
     })
     delete process.env.MAILER_SVC_URL
   })
@@ -30,6 +31,7 @@ describe('AppModule', () => {
     expect(moduleRef.get('UsersServiceClient').getService).toBeDefined()
     expect(moduleRef.get('PostsServiceClient').getService).toBeDefined()
     expect(moduleRef.get('CommentsServiceClient').getService).toBeDefined()
+    expect(moduleRef.get('MailerServiceClient', { strict: false }).getService).toBeDefined()
     expect(moduleRef.get('PubSubService', { strict: false })).toBeInstanceOf(RedisPubSub)
     expect(Object.keys(moduleRef.get(HEALTH_CLIENTS))).toEqual(['users', 'posts', 'comments'])
     // Connects on first use

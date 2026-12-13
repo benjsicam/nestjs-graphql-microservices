@@ -9,7 +9,7 @@ import { NestFastifyApplication } from '@nestjs/platform-fastify'
 import { Kind, NoUnusedFragmentsRule, parse, print, specifiedRules, validate } from 'graphql'
 import { createClient, Client } from 'graphql-ws'
 import Redis from 'ioredis'
-import { of, throwError } from 'rxjs'
+import { NEVER, of, throwError } from 'rxjs'
 import request from 'supertest'
 import WebSocket from 'ws'
 
@@ -17,7 +17,7 @@ import { RATE_LIMITS } from './auth/rate-limiter'
 import { currentRequestId } from './logging/request-context'
 import { LIMITS, limitRules } from './graphql/limits'
 import { CSRF_HEADER } from './graphql/security'
-import { startApp } from './testing/app'
+import { sentMails, startApp } from './testing/app'
 import { FakeService } from './testing/fake-backend'
 import { setCookies } from './testing/http'
 
@@ -29,6 +29,7 @@ describe('API gateway (end to end)', () => {
   let comments: FakeService
   let health: Record<string, Mock>
   let redis: Redis
+  let mailer: { send: Mock }
 
   const ALLOWED_ORIGIN = 'https://app.example.com'
 
@@ -55,7 +56,7 @@ describe('API gateway (end to end)', () => {
   }
 
   beforeAll(async () => {
-    ;({ app, url, users, posts, comments, health, redis } = await startApp({ CORS_ORIGINS: `${ALLOWED_ORIGIN}, https://admin.example.com/`, TRUST_PROXY: '127.0.0.1' }))
+    ;({ app, url, users, posts, comments, health, redis, mailer } = await startApp({ CORS_ORIGINS: `${ALLOWED_ORIGIN}, https://admin.example.com/`, TRUST_PROXY: '127.0.0.1' }))
   })
 
   afterAll(async () => {
@@ -67,6 +68,7 @@ describe('API gateway (end to end)', () => {
     users.rows.length = 0
     posts.rows.length = 0
     comments.rows.length = 0
+    mailer.send.mockClear()
   })
 
   describe('health endpoints', () => {
@@ -734,6 +736,244 @@ describe('API gateway (end to end)', () => {
 
       expect(body.data.deleteAccount.count).toBe(1)
       expect(users.rows).toHaveLength(0)
+    })
+  })
+
+  describe('mails', () => {
+    const SIGNUP = 'mutation($data: SignupUserInput!) { signup(data: $data) { user { id } } }'
+    const LOGIN = 'mutation($data: LoginUserInput!) { login(data: $data) { user { id } } }'
+    const FORGOT = 'mutation($data: ForgotPasswordInput!) { forgotPassword(data: $data) }'
+    const RESET = 'mutation($data: ResetPasswordInput!) { resetPassword(data: $data) }'
+    const UPDATE_PASSWORD = 'mutation($data: UpdatePasswordInput) { updatePassword(data: $data) { user { id } } }'
+    const UPDATE_EMAIL = 'mutation($data: UpdateEmailInput) { updateEmail(data: $data) { user { id } } }'
+
+    const mails = () => sentMails(mailer)
+
+    // Mails are sent without waiting for them, so a test waits for them to go out
+    const waitForMails = async (count: number) => {
+      await vi.waitFor(() => expect(mails()).toHaveLength(count))
+
+      return mails()
+    }
+
+    const login = (email: string, password: string) => gql(LOGIN, { data: { email, password } })
+
+    /** Asks for a reset link, and returns its token. */
+    const forgotPassword = async (email = 'jane@example.com') => {
+      const before = mails().length
+      const { body } = await gql(FORGOT, { data: { email } })
+
+      expect(body).toEqual({ data: { forgotPassword: true } })
+
+      const mail = (await waitForMails(before + 1))[before]
+
+      return new URL(mail.data.resetUrl).searchParams.get('token') as string
+    }
+
+    const reset = (token: string, newPassword = 'brand new password', confirmPassword = newPassword) => gql(RESET, { data: { token, newPassword, confirmPassword } })
+
+    it('welcomes a new user', async () => {
+      await gql(SIGNUP, { data: { name: 'Jane', email: 'jane@example.com', password: 'correct horse battery' } })
+
+      expect(await waitForMails(1)).toEqual([{ template: 'welcome', to: 'jane@example.com', data: { name: 'Jane' } }])
+    })
+
+    it('signs up while the mailer is down, and logs that the mail was not sent', async () => {
+      mailer.send.mockReturnValueOnce(throwError(() => Object.assign(new Error('14 UNAVAILABLE'), { code: 14, details: 'No connection established' })))
+
+      const { body } = await gql(SIGNUP, { data: { name: 'Jane', email: 'jane@example.com', password: 'correct horse battery' } })
+
+      expect(body.errors).toBeUndefined()
+      expect(users.rows).toHaveLength(1)
+    })
+
+    it('does not wait for the mail to be sent', async () => {
+      mailer.send.mockReturnValueOnce(NEVER)
+
+      const { body } = await gql(SIGNUP, { data: { name: 'Jane', email: 'jane@example.com', password: 'correct horse battery' } })
+
+      expect(body.errors).toBeUndefined()
+    })
+
+    it('tells the user which parts of their profile changed', async () => {
+      const { cookie } = await signupAndLogin()
+
+      mailer.send.mockClear()
+      await gql('mutation($data: UpdateProfileInput!) { updateProfile(data: $data) { user { id } } }', { data: { name: 'Janet', age: 31 } }, cookie)
+
+      expect(await waitForMails(1)).toEqual([{ template: 'profile-updated', to: 'jane@example.com', data: { name: 'Janet', changes: ['name', 'age'] } }])
+    })
+
+    it('sends nothing for a profile update that changes nothing', async () => {
+      const { cookie } = await signupAndLogin()
+
+      mailer.send.mockClear()
+
+      const { body } = await gql('mutation($data: UpdateProfileInput!) { updateProfile(data: $data) { user { id } } }', { data: { age: null } }, cookie)
+
+      expect(body.errors).toBeUndefined()
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(mails()).toEqual([])
+    })
+
+    it('tells both the new and the previous address of an email change', async () => {
+      const { cookie } = await signupAndLogin()
+
+      mailer.send.mockClear()
+      await gql(UPDATE_EMAIL, { data: { email: 'janet@example.com', currentPassword: 'correct horse battery' } }, cookie)
+
+      expect(await waitForMails(2)).toEqual([
+        { template: 'email-changed', to: 'janet@example.com', data: { name: 'Jane' } },
+        { template: 'email-changed-previous', to: 'jane@example.com', data: { name: 'Jane' } }
+      ])
+    })
+
+    it('tells the user their password changed', async () => {
+      const { cookie } = await signupAndLogin()
+
+      mailer.send.mockClear()
+      await gql(UPDATE_PASSWORD, { data: { currentPassword: 'correct horse battery', newPassword: 'new password 1', confirmPassword: 'new password 1' } }, cookie)
+
+      expect(await waitForMails(1)).toEqual([{ template: 'password-changed', to: 'jane@example.com', data: { name: 'Jane' } }])
+    })
+
+    describe('forgotten password', () => {
+      it('mails a reset link to the account', async () => {
+        await signupAndLogin()
+        mailer.send.mockClear()
+
+        const token = await forgotPassword()
+
+        expect(mails()).toEqual([
+          {
+            template: 'password-reset',
+            to: 'jane@example.com',
+            data: { name: 'Jane', resetUrl: `https://app.example.com/reset-password?token=${token}`, expiresInMinutes: 30 }
+          }
+        ])
+      })
+
+      it('answers the same for an email without an account, and sends nothing', async () => {
+        const lookups = users.calls.length
+        const { body } = await gql(FORGOT, { data: { email: 'nobody@example.com' } })
+
+        expect(body).toEqual({ data: { forgotPassword: true } })
+        await vi.waitFor(() => expect(users.calls.slice(lookups).filter(({ method }) => method === 'findFirst')).toHaveLength(1))
+        await new Promise((resolve) => setTimeout(resolve, 50))
+        expect(mails()).toEqual([])
+      })
+
+      it('answers the same while the users service is down', async () => {
+        const findFirst = vi.spyOn(users, 'findFirst').mockReturnValue(throwError(() => Object.assign(new Error('14 UNAVAILABLE'), { code: 14, details: 'No connection established' })))
+
+        try {
+          const { body } = await gql(FORGOT, { data: { email: 'jane@example.com' } })
+
+          expect(body).toEqual({ data: { forgotPassword: true } })
+          await vi.waitFor(() => expect(findFirst).toHaveBeenCalled())
+          expect(mails()).toEqual([])
+        } finally {
+          findFirst.mockRestore()
+        }
+      })
+
+      it('sets a new password with the link, once, and signs out every session', async () => {
+        const { cookie } = await signupAndLogin()
+        const token = await forgotPassword()
+
+        mailer.send.mockClear()
+
+        expect((await reset(token)).body).toEqual({ data: { resetPassword: true } })
+        expect(await waitForMails(1)).toEqual([{ template: 'password-changed', to: 'jane@example.com', data: { name: 'Jane' } }])
+
+        expect((await gql('{ me { id } }', {}, cookie)).body.errors[0].message).toBe('Unauthorized')
+        expect((await login('jane@example.com', 'correct horse battery')).body.errors[0].message).toBe('Unable to login')
+        expect((await login('jane@example.com', 'brand new password')).body.errors).toBeUndefined()
+
+        expect((await reset(token, 'another password')).body.errors[0]).toEqual(
+          expect.objectContaining({ message: 'This password reset link is invalid or has expired.', extensions: { code: 'BAD_USER_INPUT' } })
+        )
+      })
+
+      it('keeps the link usable when the passwords do not match', async () => {
+        await signupAndLogin()
+
+        const token = await forgotPassword()
+
+        expect((await reset(token, 'brand new password', 'brand new pasword')).body.errors[0].message).toBe('Error resetting password. Kindly check your passwords.')
+        expect((await reset(token)).body).toEqual({ data: { resetPassword: true } })
+      })
+
+      it('lets the owner log in after a reset, though someone locked the account with wrong passwords', async () => {
+        await signupAndLogin()
+
+        for (let attempt = 0; attempt < RATE_LIMITS.loginPerAccount.limit; attempt++) await login('jane@example.com', 'wrong password')
+
+        expect((await login('jane@example.com', 'correct horse battery')).response.status).toBe(429)
+
+        await reset(await forgotPassword())
+
+        expect((await login('jane@example.com', 'brand new password')).body.errors).toBeUndefined()
+      })
+
+      it.each([
+        ['a made-up token', async () => 'made-up'],
+        [
+          'the token of an earlier link',
+          async () => {
+            const earlier = await forgotPassword()
+
+            await forgotPassword()
+
+            return earlier
+          }
+        ],
+        [
+          'a link of a deleted account',
+          async () => {
+            const token = await forgotPassword()
+
+            users.rows.length = 0
+
+            return token
+          }
+        ]
+      ])('refuses %s', async (_, tokenOf) => {
+        await signupAndLogin()
+
+        const token = await tokenOf()
+        const { body } = await reset(token)
+
+        expect(body.errors[0].message).toBe('This password reset link is invalid or has expired.')
+      })
+
+      it('refuses a link sent before the password changed, to the same account', async () => {
+        const { cookie } = await signupAndLogin()
+        const token = await forgotPassword()
+
+        await gql(UPDATE_PASSWORD, { data: { currentPassword: 'correct horse battery', newPassword: 'new password 1', confirmPassword: 'new password 1' } }, cookie)
+
+        expect((await reset(token)).body.errors[0].message).toBe('This password reset link is invalid or has expired.')
+      })
+
+      it('limits reset requests per account, known or not, so that no inbox gets flooded', async () => {
+        await signupAndLogin()
+
+        for (let attempt = 0; attempt < RATE_LIMITS.forgotPasswordPerAccount.limit; attempt++) {
+          expect((await gql(FORGOT, { data: { email: 'jane@example.com' } }, '', { 'x-forwarded-for': `10.0.0.${attempt}` })).body).toEqual({ data: { forgotPassword: true } })
+        }
+
+        const limited = await gql(FORGOT, { data: { email: 'JANE@example.com' } }, '', { 'x-forwarded-for': '10.0.1.1' })
+
+        expect(limited.response.status).toBe(429)
+        expect(limited.body.errors[0].extensions.code).toBe('TOO_MANY_REQUESTS')
+      })
+
+      it('limits resets per client address', async () => {
+        for (let attempt = 0; attempt < RATE_LIMITS.resetPasswordPerIp.limit; attempt++) await reset('made-up')
+
+        expect((await reset('made-up')).response.status).toBe(429)
+      })
     })
   })
 

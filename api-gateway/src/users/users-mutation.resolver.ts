@@ -11,9 +11,11 @@ import { userInputError } from '../graphql/errors'
 import { PasswordUtils } from '../utils/password.utils'
 import { AuthCookies } from '../auth/auth-cookies'
 import { AuthService } from '../auth/auth.service'
+import { PasswordResets } from '../auth/password-resets'
 import { GqlAuthGuard } from '../auth/gql-auth.guard'
 import { RateLimiter } from '../auth/rate-limiter'
 import { CurrentUser } from '../auth/user.decorator'
+import { Mailer } from '../mailer/mailer'
 
 @Resolver()
 export class UsersMutationResolver implements OnModuleInit {
@@ -27,7 +29,11 @@ export class UsersMutationResolver implements OnModuleInit {
 
     private readonly authCookies: AuthCookies,
 
-    private readonly rateLimiter: RateLimiter
+    private readonly rateLimiter: RateLimiter,
+
+    private readonly passwordResets: PasswordResets,
+
+    private readonly mailer: Mailer
   ) {}
 
   private usersService: IUsersService
@@ -47,6 +53,13 @@ export class UsersMutationResolver implements OnModuleInit {
         }
       })
     )
+
+    // The fields given, which are the ones that changed or were set again
+    const changes = Object.entries(data)
+      .filter(([, value]) => value !== undefined && value !== null)
+      .map(([field]) => field)
+
+    if (changes.length > 0) void this.mailer.send('profile-updated', updatedUser.email, { name: updatedUser.name, changes })
 
     return { user: updatedUser }
   }
@@ -69,6 +82,7 @@ export class UsersMutationResolver implements OnModuleInit {
 
     if (count >= 1) throw userInputError('Email taken')
 
+    const previousEmail = user.email
     const updatedUser: User = await lastValueFrom(
       this.usersService.update({
         id: user.id,
@@ -81,6 +95,10 @@ export class UsersMutationResolver implements OnModuleInit {
     await this.rateLimiter.reset('passwordCheckPerAccount', user.id)
 
     await this.revokeOtherSessions(context, updatedUser)
+
+    // Both addresses: the previous one so that its owner learns of a change they did not make
+    void this.mailer.send('email-changed', updatedUser.email, { name: updatedUser.name })
+    void this.mailer.send('email-changed-previous', previousEmail, { name: updatedUser.name })
 
     return { user: updatedUser }
   }
@@ -112,6 +130,8 @@ export class UsersMutationResolver implements OnModuleInit {
 
     await this.revokeOtherSessions(context, updatedUser)
 
+    void this.mailer.send('password-changed', updatedUser.email, { name: updatedUser.name })
+
     return { user: updatedUser }
   }
 
@@ -128,11 +148,14 @@ export class UsersMutationResolver implements OnModuleInit {
   }
 
   /**
-   * After a change of credentials (email or password): every session, on every device, and every access token, ends;
-   * the one that made the change continues with new tokens.
+   * After a change of credentials (email or password): every session, on every device, every access token and any
+   * password reset link, ends; the one that made the change continues with new tokens.
    */
   private async revokeOtherSessions(context: any, user: User): Promise<void> {
     const { accessToken, refreshToken } = await this.authService.revokeAllSessions(user)
+
+    // A reset link mailed before (possibly to the previous address) no longer works either
+    await this.passwordResets.revoke(user.id)
 
     this.authCookies.set(context.res, accessToken, refreshToken)
   }

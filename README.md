@@ -50,8 +50,9 @@ The gateway authenticates with HTTP-only cookies, so it guards against other sit
 - **WebSockets**: a subscription socket opened from a page on another origin that is not allowed is refused.
 - **Cookies**: `HttpOnly`, `SameSite=Strict`, and `Secure` when `NODE_ENV=production`.
 - **Refresh tokens**: each login starts a session in Redis that holds its one valid refresh token. Refreshing replaces the token, so each works once; a token used a second time (a copy, possibly stolen) revokes its session. Logging out revokes the session, so the refresh cookie stops working even if it was copied. Logging out does not revoke the access token, which stays valid until it expires (30 minutes).
+- **Forgotten password**: `forgotPassword` mails a link to reset the password, and always answers `true`, before the account is even looked up, so that neither the answer nor its timing tells whether an email has an account. The link carries a 256-bit random token that Redis keeps only as a SHA-256 hash; it works once, for 30 minutes, and a newer link, a password change or an email change revokes it. `resetPassword` sets the new password with the token and revokes every session and access token of the account, and clears its failed-login count. The link leads to `PASSWORD_RESET_URL`, the web app's page that reads the `token` query parameter and calls `resetPassword`.
 - **Email or password change**: revokes every session and every access token of the account at once, on every device, through a per-account token version in Redis that each token carries (`ver` claim) and that every authenticated request checks. The session that made the change gets new cookies and stays signed in.
-- **Rate limits** (in Redis, so shared by every gateway replica): `login` 50 attempts per client address and 10 per account per 15 minutes, `signup` 10 per address per hour, `refreshToken` 120 per address per 15 minutes, and `updateEmail` and `updatePassword` together 10 per account per 15 minutes (both check the current password). The per-account count is for the email as typed, existing or not, so the limit does not reveal which accounts exist, and a successful login clears it. Over a limit, the API answers HTTP 429 with `Retry-After` and `extensions.code` `TOO_MANY_REQUESTS`. Behind a proxy, set `TRUST_PROXY` (a hop count such as `1`, or the proxies' addresses or CIDRs) so that the client's address is taken from `X-Forwarded-For`; otherwise every client shares the proxy's address. Limits are in `api-gateway/src/auth/rate-limiter.ts`.
+- **Rate limits** (in Redis, so shared by every gateway replica): `login` 50 attempts per client address and 10 per account per 15 minutes, `signup` 10 per address per hour, `refreshToken` 120 per address per 15 minutes, `updateEmail` and `updatePassword` together 10 per account per 15 minutes (both check the current password), `forgotPassword` 10 per address and 3 per account (email as typed) per hour, so that no inbox gets flooded, and `resetPassword` 20 per address per 15 minutes. The per-account count is for the email as typed, existing or not, so the limit does not reveal which accounts exist, and a successful login clears it. Over a limit, the API answers HTTP 429 with `Retry-After` and `extensions.code` `TOO_MANY_REQUESTS`. Behind a proxy, set `TRUST_PROXY` (a hop count such as `1`, or the proxies' addresses or CIDRs) so that the client's address is taken from `X-Forwarded-For`; otherwise every client shares the proxy's address. Limits are in `api-gateway/src/auth/rate-limiter.ts`.
 - **Limits**: request bodies and WebSocket messages up to 1 MiB; operations up to 1000 tokens, depth 10, 15 aliases and 50 directives; connection pages of 1 to 100 records (25 by default).
 - **Errors**: errors the client caused (bad input, 401/403, records not found or not theirs) are shown with an `extensions.code`; anything else is replaced with `Unexpected error.` and the request's id (`extensions.requestId`), and logged in full (see [Logging and errors](#logging-and-errors)).
 - **Production** (`NODE_ENV=production`): no introspection, no field suggestions in errors, no GraphiQL.
@@ -60,6 +61,20 @@ The gateway authenticates with HTTP-only cookies, so it guards against other sit
 ### Microservice Layer
 
 [NestJS + gRPC](https://grpc.io/) was chosen as the framework to do the microservices. [Protocol buffers](https://developers.google.com/protocol-buffers/) was used as the data interchange format between the client (GraphQL API) and the server (gRPC microservices). NestJS is still the framework used to create the gRPC Microservices.
+
+#### Mail
+
+The gateway tells users by email of what happens to their account, through `mailer-svc`, which renders a [Pug](https://pugjs.org) template (in `microservices/mailer-svc/src/templates`) and sends it over SMTP:
+
+| Action | Template | To |
+| --- | --- | --- |
+| `signup` | `welcome` | the new account |
+| `forgotPassword` | `password-reset` (the reset link) | the account, if the email has one |
+| `resetPassword`, `updatePassword` | `password-changed` | the account |
+| `updateEmail` | `email-changed` and `email-changed-previous` | the new address and the previous one, so that its owner learns of a change they did not make |
+| `updateProfile` | `profile-updated` (the fields that changed) | the account |
+
+Mails never hold up or fail the user's action: the gateway sends them after answering, and a mail that cannot be sent (the mailer or the SMTP server is down, slow or refuses it) is logged with its template and the reason, never with the address or the data. `mailer-svc` sends only its known templates, to a single address, with the fields each template declares (anything else is dropped), and escapes what users typed. SMTP is configured with `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE` (`true` for TLS from the start, usually port 465; otherwise STARTTLS, port 587), `SMTP_USER` and `SMTP_PASS` (leave unset for a server that needs no login) and `MAIL_FROM`. Docker Compose runs [Mailpit](https://mailpit.axllent.org), which catches every mail: read them on [http://localhost:8025](http://localhost:8025).
 
 ### Persistence Layer
 
@@ -154,7 +169,7 @@ npm run prisma:migrate
 npm run test:integration
 ```
 
-The gateway's suite starts the whole GraphQL application in-process with in-memory fakes of the microservices and Redis ([`ioredis-mock`](https://github.com/stipsan/ioredis-mock), which runs the Lua scripts), sends its GraphQL operations over HTTP with [Supertest](https://github.com/forwardemail/supertest) (subscriptions over a `graphql-ws` WebSocket), and covers queries, mutations, auth cookies, refresh token rotation and revocation, revocation on email and password change, rate limits, CSRF prevention, CORS, limits, error masking, subscriptions and the health endpoints. It also checks the sample operations in `api-gateway/src/graphql/examples.graphql` against the schema and the operation limits, and the gateway's behaviour with `NODE_ENV=production`.
+The gateway's suite starts the whole GraphQL application in-process with in-memory fakes of the microservices and Redis ([`ioredis-mock`](https://github.com/stipsan/ioredis-mock), which runs the Lua scripts), sends its GraphQL operations over HTTP with [Supertest](https://github.com/forwardemail/supertest) (subscriptions over a `graphql-ws` WebSocket), and covers queries, mutations, auth cookies, refresh token rotation and revocation, revocation on email and password change, password resets, the mails of each action, rate limits, CSRF prevention, CORS, limits, error masking, subscriptions and the health endpoints. It also checks the sample operations in `api-gateway/src/graphql/examples.graphql` against the schema and the operation limits, and the gateway's behaviour with `NODE_ENV=production`.
 
 [GitHub Actions](.github/workflows/ci.yml) runs lint, build, unit tests with the coverage gate and the integration suites for every package, then builds the Docker Compose stack and waits for every health check to pass. The per-service `.gitlab-ci.yml` files run the same tests on GitLab.
 
@@ -178,6 +193,8 @@ You must install the following on your local machine:
 1. On the Terminal, go into the project's root folder (`cd /project/root/folder`) and execute `make start` (or `npm start`, which calls it). It will install all npm dependencies for all projects, lint the code, transpile the code, build the artifacts (Docker images) and run all of them via Docker Compose.
 
 2. Once it is done, the GraphQL API will be running on [http://localhost:3000](http://localhost:3000) and GraphiQL on [http://localhost:3000/graphiql](http://localhost:3000/graphiql). Subscriptions use the `graphql-ws` protocol on the same endpoint. Sample operations to paste into GraphiQL are in [`api-gateway/src/graphql/examples.graphql`](api-gateway/src/graphql/examples.graphql).
+
+   Mails are caught by Mailpit: read them on [http://localhost:8025](http://localhost:8025).
 
    Requests must be JSON (`content-type: application/json`) or carry an `x-graphql-yoga-csrf` header (see [Security](#security)).
 

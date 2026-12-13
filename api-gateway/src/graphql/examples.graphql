@@ -645,6 +645,20 @@ mutation updatePassword {
   }
 }
 
+mutation forgotPassword {
+  forgotPassword(data: { email: "user1@example.com" })
+}
+
+mutation resetPassword {
+  resetPassword(
+    data: {
+      token: "the token from the reset link",
+      newPassword: "user12345",
+      confirmPassword: "user12345"
+    }
+  )
+}
+
 mutation deleteComment {
   deleteComment(id: "<replace with comment id>") {
     errors {

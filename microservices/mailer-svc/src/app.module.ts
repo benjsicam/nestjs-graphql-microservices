@@ -1,11 +1,11 @@
 import { Module } from '@nestjs/common'
 import { ConfigModule, ConfigService } from '@nestjs/config'
 import { MailerModule as MailModule } from '@nestjs-modules/mailer'
-import { PugAdapter } from '@nestjs-modules/mailer/dist/adapters/pug.adapter'
 
 import { HealthModule } from './health/health.module'
 import { LoggingModule } from './logging/logging.module'
 import { MailerModule } from './mailer/mailer.module'
+import { mailOptions } from './mail.options'
 
 @Module({
   imports: [
@@ -13,27 +13,16 @@ import { MailerModule } from './mailer/mailer.module'
     LoggingModule,
     MailModule.forRootAsync({
       imports: [ConfigModule],
-      useFactory: async (configService: ConfigService) => ({
-        transport: {
-          host: configService.get<string>('SMTP_HOST'),
-          port: configService.get<number>('SMTP_PORT'),
-          secure: configService.get<string>('SMTP_SECURE') === 'true',
-          auth: {
-            user: configService.get<string>('SMTP_USER'),
-            pass: configService.get<string>('SMTP_PASS')
-          }
-        },
-        defaults: {
-          from: '"No Reply" <no-reply@localhost>'
-        },
-        template: {
-          dir: __dirname + '/templates',
-          adapter: new PugAdapter(),
-          options: {
-            strict: true
-          }
-        }
-      }),
+      useFactory: (configService: ConfigService) =>
+        mailOptions({
+          NODE_ENV: configService.get<string>('NODE_ENV'),
+          SMTP_HOST: configService.get<string>('SMTP_HOST'),
+          SMTP_PORT: configService.get<string>('SMTP_PORT'),
+          SMTP_SECURE: configService.get<string>('SMTP_SECURE'),
+          SMTP_USER: configService.get<string>('SMTP_USER'),
+          SMTP_PASS: configService.get<string>('SMTP_PASS'),
+          MAIL_FROM: configService.get<string>('MAIL_FROM')
+        }),
       inject: [ConfigService]
     }),
     HealthModule,

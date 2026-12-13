@@ -164,17 +164,28 @@ services:
       NODE_ENV: "test"
       GRPC_HOST: "0.0.0.0"
       GRPC_PORT: "50051"
-      SMTP_HOST: "smtp.gmail.com"
-      SMTP_PORT: "587"
-      SMTP_SECURE: "true"
-      SMTP_USER: "username@gmail.com"
-      SMTP_PASS: "password"
+      # Mailpit catches every mail: read them on http://localhost:8025
+      SMTP_HOST: "mailpit"
+      SMTP_PORT: "1025"
+      SMTP_SECURE: "false"
+      MAIL_FROM: "\"GraphQL Blog\" <no-reply@blog.localhost>"
+    depends_on:
+      - "mailpit"
     healthcheck:
       test: ["CMD", "/bin/grpc_health_probe", "-addr=:50051"]
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 15s
+    restart: "on-failure"
+
+  mailpit:
+    image: "axllent/mailpit:v1.35"
+    container_name: "mailpit"
+    networks:
+      - "mailerdomain"
+    ports:
+      - "8025:8025"
     restart: "on-failure"
 
   api-gateway:
@@ -208,6 +219,8 @@ services:
       POSTS_SVC_URL: "posts-svc:50051"
       USERS_SVC_URL: "users-svc:50051"
       MAILER_SVC_URL: "mailer-svc:50051"
+      # The page of the web app where a password reset link leads (the token is added as ?token=)
+      PASSWORD_RESET_URL: "http://localhost:8080/reset-password"
       REDIS_HOST: "cache"
       REDIS_PORT: "6379"
     healthcheck:

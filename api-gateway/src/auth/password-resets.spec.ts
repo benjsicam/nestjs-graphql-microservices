@@ -1,0 +1,88 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { createHash } from 'crypto'
+
+import { ConfigService } from '@nestjs/config'
+import Redis from 'ioredis'
+import RedisMock from 'ioredis-mock'
+
+import { PASSWORD_RESET_TTL_MINUTES, PasswordResets, passwordResetUrl } from './password-resets'
+
+describe('passwordResetUrl', () => {
+  it.each(['https://app.example.com/reset-password', 'http://localhost:8080/reset?lang=en'])('takes %s', (value) => {
+    expect(passwordResetUrl(value).toString()).toBe(value)
+  })
+
+  it.each([undefined, '', '/reset-password', 'not a url'])('refuses %j', (value) => {
+    expect(() => passwordResetUrl(value)).toThrow('PASSWORD_RESET_URL must be the URL of the page where users choose a new password')
+  })
+
+  it.each(['javascript:alert(1)', 'ftp://example.com/reset'])('refuses the non-web URL %s', (value) => {
+    expect(() => passwordResetUrl(value)).toThrow('PASSWORD_RESET_URL must be an http(s) URL')
+  })
+})
+
+describe('PasswordResets', () => {
+  let redis: Redis
+  let resets: PasswordResets
+
+  const tokenOf = (link: string): string => new URL(link).searchParams.get('token') as string
+
+  beforeEach(async () => {
+    redis = new RedisMock()
+    await redis.flushall()
+    resets = new PasswordResets(redis, { get: () => 'https://app.example.com/reset-password?lang=en' } as unknown as ConfigService)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('makes a link to the reset page, with a random token that Redis keeps only hashed', async () => {
+    const link = await resets.create('user-1')
+    const token = tokenOf(link)
+
+    expect(link).toBe(`https://app.example.com/reset-password?lang=en&token=${token}`)
+    expect(token).toMatch(/^[\w-]{43}$/)
+    expect(tokenOf(await resets.create('user-2'))).not.toBe(token)
+
+    const keys = await redis.keys('*')
+
+    expect(keys.join()).not.toContain(token)
+    expect(await redis.get(`password-reset:${createHash('sha256').update(token).digest('base64url')}`)).toBe('user-1')
+    expect(await redis.pttl(`password-reset-account:user-1`)).toBeGreaterThan((PASSWORD_RESET_TTL_MINUTES - 1) * 60 * 1000)
+  })
+
+  it('gives the account of a token once', async () => {
+    const token = tokenOf(await resets.create('user-1'))
+
+    expect(await resets.consume(token)).toBe('user-1')
+    expect(await resets.consume(token)).toBeNull()
+    expect(await redis.keys('*')).toEqual([])
+  })
+
+  it('knows no other token', async () => {
+    await resets.create('user-1')
+
+    expect(await resets.consume('made-up')).toBeNull()
+  })
+
+  it('keeps one link per account: a new one replaces the previous', async () => {
+    const first = tokenOf(await resets.create('user-1'))
+    const second = tokenOf(await resets.create('user-1'))
+
+    expect(await resets.consume(first)).toBeNull()
+    expect(await resets.consume(second)).toBe('user-1')
+  })
+
+  it("revokes an account's link, and nothing when it has none", async () => {
+    const token = tokenOf(await resets.create('user-1'))
+    const other = tokenOf(await resets.create('user-2'))
+
+    await resets.revoke('user-1')
+    await resets.revoke('user-3')
+
+    expect(await resets.consume(token)).toBeNull()
+    expect(await resets.consume(other)).toBe('user-2')
+  })
+})

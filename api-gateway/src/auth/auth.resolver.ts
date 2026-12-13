@@ -9,15 +9,17 @@ import { PinoLogger } from 'nestjs-pino'
 
 import { AuthCookies } from './auth-cookies'
 import { AuthService, RefreshSession } from './auth.service'
+import { PASSWORD_RESET_TTL_MINUTES, PasswordResets } from './password-resets'
 import { RateLimiter, accountKey } from './rate-limiter'
 import { RefreshAuthGuard } from './refresh-auth.guard'
 import { CurrentUser } from './user.decorator'
 
 import { IUsersService } from '../users/users.interface'
 import { User, UserPayload } from '../users/user.model'
-import { SignupUserInput, LoginUserInput } from '../users/user.inputs'
+import { SignupUserInput, LoginUserInput, ForgotPasswordInput, ResetPasswordInput } from '../users/user.inputs'
 
 import { ifNotFound, userInputError } from '../graphql/errors'
+import { Mailer } from '../mailer/mailer'
 import { PasswordUtils } from '../utils/password.utils'
 
 @Resolver()
@@ -33,6 +35,10 @@ export class AuthResolver implements OnModuleInit {
     private readonly passwordUtils: PasswordUtils,
 
     private readonly authCookies: AuthCookies,
+
+    private readonly passwordResets: PasswordResets,
+
+    private readonly mailer: Mailer,
 
     private readonly logger: PinoLogger
   ) {
@@ -63,6 +69,8 @@ export class AuthResolver implements OnModuleInit {
         password: await this.passwordUtils.hash(data.password)
       })
     )
+
+    void this.mailer.send('welcome', user.email, { name: user.name })
 
     return { user }
   }
@@ -132,6 +140,75 @@ export class AuthResolver implements OnModuleInit {
     this.authCookies.clear(res)
 
     return true
+  }
+
+  /**
+   * Mails a password reset link to the account of the email, if there is one. The answer is always true, and comes
+   * before the account is even looked up, so that neither it nor its timing tells whether the email has an account.
+   */
+  @Mutation(() => Boolean)
+  async forgotPassword(@Context() context: any, @Args('data') data: ForgotPasswordInput): Promise<boolean> {
+    await this.rateLimiter.consume(['forgotPasswordPerIp', this.clientIp(context)], ['forgotPasswordPerAccount', accountKey(data.email)])
+
+    void this.mailPasswordReset(data.email)
+
+    return true
+  }
+
+  /**
+   * Sets a new password with the token of a reset link, which then stops working. Every session of the account ends,
+   * as after updatePassword, and the caller logs in with the new password.
+   */
+  @Mutation(() => Boolean)
+  async resetPassword(@Context() context: any, @Args('data') data: ResetPasswordInput): Promise<boolean> {
+    await this.rateLimiter.consume(['resetPasswordPerIp', this.clientIp(context)])
+
+    // Before the token is used up, so that a typo does not cost the user their link
+    if (data.newPassword !== data.confirmPassword) throw userInputError('Error resetting password. Kindly check your passwords.')
+
+    const invalidLink = userInputError('This password reset link is invalid or has expired.')
+    const userId = await this.passwordResets.consume(data.token)
+
+    if (!userId) throw invalidLink
+
+    const user: User | undefined = await lastValueFrom(
+      this.usersService.update({
+        id: userId,
+        data: {
+          password: await this.passwordUtils.hash(data.newPassword)
+        }
+      })
+    ).catch(ifNotFound(undefined))
+
+    // The account was deleted since the link was sent
+    if (!user) throw invalidLink
+
+    await this.authService.revokeSessions(user.id)
+    // Whoever locked the account out with wrong passwords no longer stops its owner from logging in
+    await this.rateLimiter.reset('loginPerAccount', accountKey(user.email))
+
+    void this.mailer.send('password-changed', user.email, { name: user.name })
+
+    return true
+  }
+
+  // After forgotPassword has answered: failures are logged, never shown
+  private async mailPasswordReset(email: string): Promise<void> {
+    try {
+      const user: User | undefined = await lastValueFrom(
+        this.usersService.findFirst({
+          where: JSON.stringify({ email })
+        })
+      ).catch(ifNotFound(undefined))
+
+      if (!user) return
+
+      const resetUrl = await this.passwordResets.create(user.id)
+
+      await this.mailer.send('password-reset', user.email, { name: user.name, resetUrl, expiresInMinutes: PASSWORD_RESET_TTL_MINUTES })
+    } catch (error) {
+      this.logger.error({ err: error }, 'Password reset not sent')
+    }
   }
 
   // The client's address, which is the proxy's unless TRUST_PROXY says which forwarded address to take (see app.setup.ts)

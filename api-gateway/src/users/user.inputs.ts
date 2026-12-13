@@ -58,6 +58,24 @@ export class UpdatePasswordInput {
 }
 
 @InputType()
+export class ForgotPasswordInput {
+  @Field(() => EmailAddress)
+  email: string
+}
+
+@InputType()
+export class ResetPasswordInput {
+  @Field({ description: 'The token of the password reset link' })
+  token: string
+
+  @Field()
+  newPassword: string
+
+  @Field()
+  confirmPassword: string
+}
+
+@InputType()
 export class UserWhereInput {
   @Field(() => [UserWhereInput], { nullable: true })
   AND?: UserWhereInput[]

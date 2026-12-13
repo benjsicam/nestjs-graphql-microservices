@@ -24,13 +24,19 @@ const MINUTE = 60 * 1000
  * - refreshToken: per client IP.
  * - updateEmail and updatePassword: per account, together, since both check the current password: against guessing
  *   it with a stolen access token. A successful update clears the count.
+ * - forgotPassword: per client IP, and per account (the email as typed, known or not), so that nobody can flood an
+ *   inbox with reset mails.
+ * - resetPassword: per client IP.
  */
 export const RATE_LIMITS = {
   loginPerIp: { limit: 50, windowMs: 15 * MINUTE },
   loginPerAccount: { limit: 10, windowMs: 15 * MINUTE },
   signupPerIp: { limit: 10, windowMs: 60 * MINUTE },
   refreshPerIp: { limit: 120, windowMs: 15 * MINUTE },
-  passwordCheckPerAccount: { limit: 10, windowMs: 15 * MINUTE }
+  passwordCheckPerAccount: { limit: 10, windowMs: 15 * MINUTE },
+  forgotPasswordPerIp: { limit: 10, windowMs: 60 * MINUTE },
+  forgotPasswordPerAccount: { limit: 3, windowMs: 60 * MINUTE },
+  resetPasswordPerIp: { limit: 20, windowMs: 15 * MINUTE }
 } satisfies Record<string, RateLimit>
 
 export type RateLimitName = keyof typeof RATE_LIMITS

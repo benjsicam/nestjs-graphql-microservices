@@ -1,0 +1,16 @@
+//- The frame of every mail. Values are escaped (#{...}), so names and comments typed by users cannot inject HTML.
+doctype html
+html(lang='en')
+  head
+    meta(charset='utf-8')
+    meta(name='viewport', content='width=device-width, initial-scale=1')
+    title #{subject}
+    style.
+      body { margin: 0; padding: 24px; background: #f6f6f6; font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; color: #1f1f1f; }
+      .card { max-width: 560px; margin: 0 auto; padding: 32px; background: #ffffff; border-radius: 8px; }
+      .button { display: inline-block; padding: 12px 20px; background: #2f5bea; color: #ffffff; text-decoration: none; border-radius: 6px; }
+      .muted { color: #6b6b6b; font-size: 13px; }
+  body
+    .card
+      block content
+      p.muted This is an automatic message from GraphQL Blog. Replies to it are not read.

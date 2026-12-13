@@ -45,6 +45,11 @@ export class UsersMutationResolver implements OnModuleInit {
   @Mutation(() => UserPayload)
   @UseGuards(GqlAuthGuard)
   async updateProfile(@CurrentUser() user: User, @Args('data') data: UpdateProfileInput): Promise<UserPayload> {
+    // The fields whose value differs from the account's, before the update (an unset age is null or undefined alike)
+    const changes = Object.entries(data)
+      .filter(([field, value]) => value !== undefined && (value ?? null) !== (user[field as keyof User] ?? null))
+      .map(([field]) => field)
+
     const updatedUser: User = await lastValueFrom(
       this.usersService.update({
         id: user.id,
@@ -53,11 +58,6 @@ export class UsersMutationResolver implements OnModuleInit {
         }
       })
     )
-
-    // The fields given, which are the ones that changed or were set again
-    const changes = Object.entries(data)
-      .filter(([, value]) => value !== undefined && value !== null)
-      .map(([field]) => field)
 
     if (changes.length > 0) void this.mailer.send('profile-updated', updatedUser.email, { name: updatedUser.name, changes })
 

@@ -38,19 +38,17 @@ describe('PasswordResets', () => {
     vi.useRealTimers()
   })
 
-  it('makes a link to the reset page, with a random token that Redis keeps only hashed', async () => {
+  it('makes a link to the reset page, with the account and a random token, which Redis keeps only hashed', async () => {
     const link = await resets.create('user-1')
     const token = tokenOf(link)
 
     expect(link).toBe(`https://app.example.com/reset-password?lang=en&token=${token}`)
-    expect(token).toMatch(/^[\w-]{43}$/)
+    expect(token).toMatch(/^user-1\.[\w-]{43}$/)
     expect(tokenOf(await resets.create('user-2'))).not.toBe(token)
 
-    const keys = await redis.keys('*')
-
-    expect(keys.join()).not.toContain(token)
-    expect(await redis.get(`password-reset:${createHash('sha256').update(token).digest('base64url')}`)).toBe('user-1')
-    expect(await redis.pttl(`password-reset-account:user-1`)).toBeGreaterThan((PASSWORD_RESET_TTL_MINUTES - 1) * 60 * 1000)
+    expect(await redis.keys('*')).toEqual(expect.arrayContaining(['password-reset:user-1', 'password-reset:user-2']))
+    expect(await redis.get('password-reset:user-1')).toBe(createHash('sha256').update(token).digest('base64url'))
+    expect(await redis.pttl('password-reset:user-1')).toBeGreaterThan((PASSWORD_RESET_TTL_MINUTES - 1) * 60 * 1000)
   })
 
   it('gives the account of a token once', async () => {
@@ -61,10 +59,19 @@ describe('PasswordResets', () => {
     expect(await redis.keys('*')).toEqual([])
   })
 
-  it('knows no other token', async () => {
+  it.each(['made-up', '.abc', 'user-1', 'user-1.made-up', 'user-2.made-up'])('knows no other token (%s)', async (token) => {
     await resets.create('user-1')
 
-    expect(await resets.consume('made-up')).toBeNull()
+    expect(await resets.consume(token)).toBeNull()
+    expect(await redis.get('password-reset:user-1')).not.toBeNull()
+  })
+
+  it("does not take another account's token for its own", async () => {
+    const token = tokenOf(await resets.create('user-1'))
+
+    await resets.create('user-2')
+
+    expect(await resets.consume(token.replace('user-1.', 'user-2.'))).toBeNull()
   })
 
   it('keeps one link per account: a new one replaces the previous', async () => {

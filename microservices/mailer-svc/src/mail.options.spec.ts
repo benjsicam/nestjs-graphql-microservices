@@ -25,6 +25,10 @@ describe('mailOptions', () => {
     expect(options.defaults).toEqual({ from: DEFAULT_FROM })
   })
 
+  it.each(['465x', 'smtp', '0', '70000', '25.5'])('refuses SMTP_PORT=%s', (SMTP_PORT) => {
+    expect(() => mailOptions({ SMTP_PORT })).toThrow(`SMTP_PORT must be a port number, not "${SMTP_PORT}"`)
+  })
+
   it('renders the templates next to it with Pug, cached in production only', () => {
     expect(mailOptions({ NODE_ENV: 'production' }).template).toEqual({ dir: join(__dirname, 'templates'), adapter: expect.any(PugAdapter), options: { cache: true } })
     expect(mailOptions({}).template.options).toEqual({ cache: false })

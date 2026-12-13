@@ -30,7 +30,8 @@ services:
     networks:
       - "mailer-svc"
     ports:
-      - "8025:8025"
+      # The web UI shows every mail, password reset links included: this machine only
+      - "127.0.0.1:8025:8025"
 
 networks:
   mailer-svc:

@@ -15,7 +15,10 @@ export const DEFAULT_FROM = '"GraphQL Blog" <no-reply@localhost>'
  */
 export const mailOptions = (env: Env): MailerOptions => {
   const secure = env.SMTP_SECURE === 'true'
-  const port = Number(env.SMTP_PORT) || (secure ? 465 : 587)
+  const port = env.SMTP_PORT ? Number(env.SMTP_PORT) : secure ? 465 : 587
+
+  // A typo must stop the service at startup, rather than send to another port than the one configured
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`SMTP_PORT must be a port number, not "${env.SMTP_PORT}"`)
 
   return {
     transport: {

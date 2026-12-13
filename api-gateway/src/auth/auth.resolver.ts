@@ -171,6 +171,10 @@ export class AuthResolver implements OnModuleInit {
 
     if (!userId) throw invalidLink
 
+    // Every session and access token ends before the password changes: if Redis fails, the password stays as it was,
+    // rather than changing while stolen sessions carry on
+    await this.authService.revokeSessions(userId)
+
     const user: User | undefined = await lastValueFrom(
       this.usersService.update({
         id: userId,
@@ -183,7 +187,6 @@ export class AuthResolver implements OnModuleInit {
     // The account was deleted since the link was sent
     if (!user) throw invalidLink
 
-    await this.authService.revokeSessions(user.id)
     // Whoever locked the account out with wrong passwords no longer stops its owner from logging in
     await this.rateLimiter.reset('loginPerAccount', accountKey(user.email))
 

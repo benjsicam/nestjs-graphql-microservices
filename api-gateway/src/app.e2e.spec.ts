@@ -804,12 +804,34 @@ describe('API gateway (end to end)', () => {
       expect(await waitForMails(1)).toEqual([{ template: 'profile-updated', to: 'jane@example.com', data: { name: 'Janet', changes: ['name', 'age'] } }])
     })
 
+    it('lists only the fields whose value changed', async () => {
+      const { cookie } = await signupAndLogin()
+
+      mailer.send.mockClear()
+      await gql('mutation($data: UpdateProfileInput!) { updateProfile(data: $data) { user { id } } }', { data: { name: 'Jane', age: null } }, cookie)
+
+      expect(await waitForMails(1)).toEqual([{ template: 'profile-updated', to: 'jane@example.com', data: { name: 'Jane', changes: ['age'] } }])
+    })
+
+    it('takes an age set on an account without one as a change, and clearing it again as none', async () => {
+      await gql(SIGNUP, { data: { name: 'Jane', email: 'jane@example.com', password: 'correct horse battery' } })
+
+      const { cookies } = await login('jane@example.com', 'correct horse battery')
+      const UPDATE = 'mutation($data: UpdateProfileInput!) { updateProfile(data: $data) { user { id } } }'
+
+      mailer.send.mockClear()
+      await gql(UPDATE, { data: { age: null } }, cookieHeader(cookies))
+      await gql(UPDATE, { data: { age: 31 } }, cookieHeader(cookies))
+
+      expect(await waitForMails(1)).toEqual([{ template: 'profile-updated', to: 'jane@example.com', data: { name: 'Jane', changes: ['age'] } }])
+    })
+
     it('sends nothing for a profile update that changes nothing', async () => {
       const { cookie } = await signupAndLogin()
 
       mailer.send.mockClear()
 
-      const { body } = await gql('mutation($data: UpdateProfileInput!) { updateProfile(data: $data) { user { id } } }', { data: { age: null } }, cookie)
+      const { body } = await gql('mutation($data: UpdateProfileInput!) { updateProfile(data: $data) { user { id } } }', { data: { name: 'Jane', age: 30 } }, cookie)
 
       expect(body.errors).toBeUndefined()
       await new Promise((resolve) => setTimeout(resolve, 50))

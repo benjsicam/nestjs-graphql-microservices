@@ -28,10 +28,18 @@ export const passwordResetUrl = (value?: string): URL => {
   return url
 }
 
+// Uses up a token: deletes the account's reset key if it holds the token's hash, and says whether it did
+const CONSUME = `
+if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end
+return 0
+`
+
 /**
- * Password reset tokens, in Redis so that every gateway replica knows them. A token is 256 random bits, sent only in
- * the mail: Redis keeps its SHA-256, so that a copy of Redis does not give working links. An account has one token
- * at a time (a new request replaces the previous link), which works once, for PASSWORD_RESET_TTL_MINUTES.
+ * Password reset tokens, in Redis so that every gateway replica knows them. A token is the account's id and 256
+ * random bits, sent only in the mail: Redis keeps the SHA-256 of the token, so that a copy of Redis does not give
+ * working links. Each account has one key, which holds its one valid token: a new request replaces the previous link,
+ * and every change (create, use, revoke) is a single atomic Redis command or script. A token works once, for
+ * PASSWORD_RESET_TTL_MINUTES.
  */
 @Injectable()
 export class PasswordResets {
@@ -44,17 +52,11 @@ export class PasswordResets {
     this.url = passwordResetUrl(configService.get<string>('PASSWORD_RESET_URL'))
   }
 
-  /** Creates the account's reset token, revoking any earlier one, and returns the link to send it in. */
+  /** Creates the account's reset token, replacing any earlier one, and returns the link to send it in. */
   async create(userId: string): Promise<string> {
-    const token = randomBytes(32).toString('base64url')
-    const ttlMs = PASSWORD_RESET_TTL_MINUTES * 60 * 1000
+    const token = `${userId}.${randomBytes(32).toString('base64url')}`
 
-    await this.revoke(userId)
-    await this.redis
-      .multi()
-      .set(this.tokenKey(hash(token)), userId, 'PX', ttlMs)
-      .set(this.accountKey(userId), hash(token), 'PX', ttlMs)
-      .exec()
+    await this.redis.set(this.key(userId), hash(token), 'PX', PASSWORD_RESET_TTL_MINUTES * 60 * 1000)
 
     const link = new URL(this.url)
 
@@ -63,27 +65,23 @@ export class PasswordResets {
     return link.toString()
   }
 
-  /** Uses up a token: returns its account, or null if the token is unknown, expired or already used. */
+  /** Uses up a token: returns its account, or null if the token is unknown, expired, replaced or already used. */
   async consume(token: string): Promise<string | null> {
-    const userId = await this.redis.getdel(this.tokenKey(hash(token)))
+    const separator = token.lastIndexOf('.')
 
-    if (userId) await this.redis.del(this.accountKey(userId))
+    if (separator <= 0) return null
 
-    return userId
+    const userId = token.slice(0, separator)
+
+    return (await this.redis.eval(CONSUME, 1, this.key(userId), hash(token))) === 1 ? userId : null
   }
 
   /** Revokes the account's reset link, if it has one: after its password or email changes, an older link must not work. */
   async revoke(userId: string): Promise<void> {
-    const tokenHash = await this.redis.getdel(this.accountKey(userId))
-
-    if (tokenHash) await this.redis.del(this.tokenKey(tokenHash))
+    await this.redis.del(this.key(userId))
   }
 
-  private tokenKey(tokenHash: string): string {
-    return `password-reset:${tokenHash}`
-  }
-
-  private accountKey(userId: string): string {
-    return `password-reset-account:${userId}`
+  private key(userId: string): string {
+    return `password-reset:${userId}`
   }
 }

@@ -4,12 +4,14 @@ import { ConfigModule, ConfigService } from '@nestjs/config'
 import { PassportModule } from '@nestjs/passport'
 import { JwtService } from '@nestjs/jwt'
 
+import { AuthCookies } from './auth-cookies'
 import { AuthService } from './auth.service'
 import { AuthResolver } from './auth.resolver'
 import { JwtStrategy } from './jwt.strategy'
 import { JwtRefreshStrategy } from './jwt-refresh.strategy'
 import { RateLimiter } from './rate-limiter'
 import { RefreshSessions } from './refresh-sessions'
+import { TokenVersions } from './token-versions'
 
 import { UsersModule } from '../users/users.module'
 import { UtilsModule } from '../utils/utils.module'
@@ -24,6 +26,8 @@ import { RedisModule } from '../redis/redis.module'
     AuthResolver,
     RateLimiter,
     RefreshSessions,
+    TokenVersions,
+    AuthCookies,
     {
       provide: 'JwtAccessTokenService',
       inject: [ConfigService],
@@ -53,6 +57,6 @@ import { RedisModule } from '../redis/redis.module'
       }
     }
   ],
-  exports: [AuthService]
+  exports: [AuthService, AuthCookies, RateLimiter]
 })
 export class AuthModule {}

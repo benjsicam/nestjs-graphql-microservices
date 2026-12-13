@@ -1,13 +1,13 @@
 import { Inject, OnModuleInit, UnauthorizedException, UseGuards } from '@nestjs/common'
 import { lastValueFrom } from 'rxjs'
 import { ClientGrpcProxy } from '@nestjs/microservices'
-import { ConfigService } from '@nestjs/config'
 import { Resolver, Args, Mutation, Context } from '@nestjs/graphql'
-import { FastifyReply, FastifyRequest } from 'fastify'
+import { FastifyRequest } from 'fastify'
 
 import { isEmpty } from 'lodash'
 import { PinoLogger } from 'nestjs-pino'
 
+import { AuthCookies } from './auth-cookies'
 import { AuthService, RefreshSession } from './auth.service'
 import { RateLimiter, accountKey } from './rate-limiter'
 import { RefreshAuthGuard } from './refresh-auth.guard'
@@ -32,7 +32,7 @@ export class AuthResolver implements OnModuleInit {
 
     private readonly passwordUtils: PasswordUtils,
 
-    private readonly configService: ConfigService,
+    private readonly authCookies: AuthCookies,
 
     private readonly logger: PinoLogger
   ) {
@@ -89,8 +89,9 @@ export class AuthResolver implements OnModuleInit {
 
     await this.rateLimiter.reset('loginPerAccount', account)
 
-    this.setCookie(res, 'access-token', await this.authService.generateAccessToken(user), 1.8e6)
-    this.setCookie(res, 'refresh-token', await this.authService.startSession(user), 1.728e8)
+    const { accessToken, refreshToken } = await this.authService.startSession(user)
+
+    this.authCookies.set(res, accessToken, refreshToken)
 
     return { user }
   }
@@ -102,17 +103,16 @@ export class AuthResolver implements OnModuleInit {
 
     await this.rateLimiter.consume(['refreshPerIp', this.clientIp(context)])
 
-    const refreshToken = await this.authService.rotateSession(session)
+    const tokens = await this.authService.rotateSession(session)
 
     // A refresh token works once. A second use means two holders, one of them possibly a thief: the session was
     // revoked, and both must log in again.
-    if (!refreshToken) {
-      this.clearCookies(res)
+    if (!tokens) {
+      this.authCookies.clear(res)
       throw new UnauthorizedException()
     }
 
-    this.setCookie(res, 'access-token', await this.authService.generateAccessToken(session.user), 1.8e6)
-    this.setCookie(res, 'refresh-token', refreshToken, 1.728e8)
+    this.authCookies.set(res, tokens.accessToken, tokens.refreshToken)
 
     return { user: session.user }
   }
@@ -124,7 +124,7 @@ export class AuthResolver implements OnModuleInit {
 
     await this.authService.endSession(req.cookies['refresh-token'])
 
-    this.clearCookies(res)
+    this.authCookies.clear(res)
 
     return true
   }
@@ -132,26 +132,5 @@ export class AuthResolver implements OnModuleInit {
   // The client's address, which is the proxy's unless TRUST_PROXY says which forwarded address to take (see app.setup.ts)
   private clientIp({ req }: { req: FastifyRequest }): string {
     return req.ip
-  }
-
-  private clearCookies(res: FastifyReply): void {
-    this.setCookie(res, 'access-token', '', 0)
-    this.setCookie(res, 'refresh-token', '', 0)
-  }
-
-  /**
-   * Sets an auth cookie: HTTP only, so that scripts cannot read it; SameSite=Strict, so that browsers never send it
-   * with a request from another site; and Secure in production, so that it only travels over HTTPS.
-   * maxAge is in milliseconds.
-   */
-  private setCookie(res: FastifyReply, name: string, value: string, maxAge: number): void {
-    res.setCookie(name, value, {
-      httpOnly: true,
-      path: '/',
-      sameSite: 'strict',
-      secure: this.configService.get<string>('NODE_ENV') === 'production',
-      maxAge: Math.floor(maxAge / 1000),
-      expires: new Date(Date.now() + maxAge)
-    })
   }
 }

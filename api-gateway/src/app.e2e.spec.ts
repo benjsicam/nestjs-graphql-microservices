@@ -338,6 +338,50 @@ describe('API gateway (end to end)', () => {
       expect(cookies).toEqual(clearedCookies)
     })
 
+    it('signs out every other session and access token when the password changes, but not the one that changed it', async () => {
+      const { cookie: other } = await signupAndLogin()
+      const { cookie: current } = await signupAndLogin()
+
+      const changed = await gql(
+        'mutation($data: UpdatePasswordInput) { updatePassword(data: $data) { user { id } } }',
+        { data: { currentPassword: 'correct horse battery', newPassword: 'new password 1', confirmPassword: 'new password 1' } },
+        current
+      )
+
+      expect(changed.body.errors).toBeUndefined()
+      expect(changed.cookies.map((value) => value.split('=')[0])).toEqual(['access-token', 'refresh-token'])
+
+      // The other device, and the tokens this one had before: access and refresh alike
+      for (const cookie of [other, current]) {
+        for (const query of ['{ me { id } }', REFRESH]) {
+          expectUnauthorized((await gql(query, {}, cookie)).body)
+        }
+      }
+
+      // This device carries on with the tokens it was given
+      const renewed = cookieHeader(changed.cookies)
+
+      expect((await gql('{ me { id } }', {}, renewed)).body.errors).toBeUndefined()
+      expect((await gql(REFRESH, {}, renewed)).body.errors).toBeUndefined()
+
+      // And so does a new login, with the new password
+      const login = await gql('mutation($data: LoginUserInput!) { login(data: $data) { user { id } } }', { data: { email: 'jane@example.com', password: 'new password 1' } })
+
+      expect((await gql('{ me { id } }', {}, cookieHeader(login.cookies))).body.errors).toBeUndefined()
+    })
+
+    it('accepts tokens issued before token versions existed (version 0)', async () => {
+      const { user } = await signupAndLogin()
+
+      const accessToken = app.get<JwtService>('JwtAccessTokenService', { strict: false }).sign({ user: user.id }, { subject: user.id })
+      const refreshToken = app.get<JwtService>('JwtRefreshTokenService', { strict: false }).sign({ user: user.email, fam: 'legacy' }, { subject: user.id, jwtid: 'legacy-token' })
+
+      await redis.set('refresh:legacy', 'legacy-token', 'PX', 60000)
+
+      expect((await gql('{ me { id } }', {}, `access-token=${accessToken}`)).body.data.me.id).toBe(user.id)
+      expect((await gql(REFRESH, {}, `refresh-token=${refreshToken}`)).body.errors).toBeUndefined()
+    })
+
     it('refuses a refresh token without a session, such as one issued before sessions existed', async () => {
       const { user } = await signupAndLogin()
 
@@ -476,6 +520,30 @@ describe('API gateway (end to end)', () => {
       await redis.set('ratelimit:refreshPerIp:10.0.4.1', limit, 'PX', windowMs)
 
       expectLimited(await gql('mutation { refreshToken { user { id } } }', {}, cookie, from('10.0.4.1')))
+    })
+
+    it('limits current-password checks per account, across updateEmail and updatePassword', async () => {
+      const { cookie } = await signupAndLogin()
+      const half = RATE_LIMITS.passwordCheckPerAccount.limit / 2
+
+      for (let attempt = 0; attempt < half; attempt++) {
+        await gql('mutation($data: UpdateEmailInput) { updateEmail(data: $data) { user { id } } }', { data: { email: 'new@example.com', currentPassword: 'wrong' } }, cookie, from(`10.0.6.${attempt}`))
+        await gql(
+          'mutation($data: UpdatePasswordInput) { updatePassword(data: $data) { user { id } } }',
+          { data: { currentPassword: 'wrong', newPassword: 'new password 1', confirmPassword: 'new password 1' } },
+          cookie,
+          from(`10.0.7.${attempt}`)
+        )
+      }
+
+      // Even with the right password
+      expectLimited(
+        await gql(
+          'mutation($data: UpdatePasswordInput) { updatePassword(data: $data) { user { id } } }',
+          { data: { currentPassword: 'correct horse battery', newPassword: 'new password 1', confirmPassword: 'new password 1' } },
+          cookie
+        )
+      )
     })
 
     it('counts the address the trusted proxy forwarded', async () => {

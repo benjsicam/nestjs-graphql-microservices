@@ -9,11 +9,12 @@ import { UsersQueryResolver } from './users-query.resolver'
 import { UsersMutationResolver } from './users-mutation.resolver'
 
 import { UtilsModule } from '../utils/utils.module'
+import { AuthModule } from '../auth/auth.module'
 import { CommentsModule } from '../comments/comments.module'
 import { PostsModule } from '../posts/posts.module'
 
 @Module({
-  imports: [ConfigModule, LoggerModule, UtilsModule, forwardRef(() => CommentsModule), forwardRef(() => PostsModule)],
+  imports: [ConfigModule, LoggerModule, UtilsModule, forwardRef(() => AuthModule), forwardRef(() => CommentsModule), forwardRef(() => PostsModule)],
   providers: [
     UsersTypeResolver,
     UsersQueryResolver,

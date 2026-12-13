@@ -67,3 +67,6 @@ typings/
 # Generated Prisma clients
 **/src/generated/
 *.tsbuildinfo
+
+# SWC plugin cache (created by the Jest coverage plugin)
+.swc

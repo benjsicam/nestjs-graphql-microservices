@@ -75,6 +75,10 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      # SWC strips types without checking them, so type-check the sources and specs with tsc.
+      - name: Type check
+        run: npm run typecheck
+
       - name: Build
         run: npm run build
 

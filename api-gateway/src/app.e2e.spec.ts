@@ -500,9 +500,12 @@ describe('API gateway (end to end)', () => {
     })
 
     it('limits login attempts per client address', async () => {
-      for (let attempt = 0; attempt < RATE_LIMITS.loginPerIp.limit; attempt++) {
-        await login(`user${attempt}@example.com`, 'wrong password', '10.0.2.1')
-      }
+      const { limit, windowMs } = RATE_LIMITS.loginPerIp
+
+      // As if the address had already tried every attempt but one (each failed login checks a password, which takes time)
+      await redis.set('ratelimit:loginPerIp:10.0.2.1', limit - 1, 'PX', windowMs)
+
+      expect((await login('user@example.com', 'wrong password', '10.0.2.1')).body.errors[0].message).toBe('Unable to login')
 
       expectLimited(await login('another@example.com', 'wrong password', '10.0.2.1'))
 

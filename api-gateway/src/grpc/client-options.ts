@@ -2,6 +2,9 @@ import { Interceptor, InterceptingCall } from '@grpc/grpc-js'
 
 import { currentRequestId, REQUEST_ID_KEY } from '../logging/request-context'
 
+/** The metadata key that carries the id of the user making a change, for the microservices to check ownership. */
+export const USER_METADATA_KEY = 'user'
+
 /** How long a call to a microservice may take, unless GRPC_TIMEOUT_MS says otherwise. */
 export const DEFAULT_TIMEOUT_MS = 10_000
 

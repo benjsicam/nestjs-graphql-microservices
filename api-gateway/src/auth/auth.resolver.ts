@@ -18,14 +18,16 @@ import { IUsersService } from '../users/users.interface'
 import { User, UserPayload } from '../users/user.model'
 import { SignupUserInput, LoginUserInput, ForgotPasswordInput, ResetPasswordInput } from '../users/user.inputs'
 
-import { ifNotFound, userInputError } from '../graphql/errors'
+import { ifNotFound, userInputError, ERROR_MESSAGES } from '../graphql/errors'
 import { Mailer } from '../mailer/mailer'
 import { PasswordUtils } from '../utils/password.utils'
+import { USERS_SERVICE_CLIENT, USERS_SERVICE } from '../users/users.constants'
+import { REFRESH_TOKEN_COOKIE } from './auth.constants'
 
 @Resolver()
 export class AuthResolver implements OnModuleInit {
   constructor(
-    @Inject('UsersServiceClient')
+    @Inject(USERS_SERVICE_CLIENT)
     private readonly usersServiceClient: ClientGrpcProxy,
 
     private readonly authService: AuthService,
@@ -48,7 +50,7 @@ export class AuthResolver implements OnModuleInit {
   private usersService: IUsersService
 
   onModuleInit(): void {
-    this.usersService = this.usersServiceClient.getService<IUsersService>('UsersService')
+    this.usersService = this.usersServiceClient.getService<IUsersService>(USERS_SERVICE)
   }
 
   @Mutation(() => UserPayload)
@@ -61,7 +63,7 @@ export class AuthResolver implements OnModuleInit {
       })
     )
 
-    if (count >= 1) throw userInputError('Email taken')
+    if (count >= 1) throw userInputError(ERROR_MESSAGES.EMAIL_TAKEN)
 
     const user: User = await lastValueFrom(
       this.usersService.create({
@@ -96,7 +98,7 @@ export class AuthResolver implements OnModuleInit {
     if (isEmpty(user) || !isSame) {
       // The account key (a hash of the email) ties failures together without keeping the email in the logs
       this.logger.warn({ account }, 'Login failed')
-      throw userInputError('Unable to login')
+      throw userInputError(ERROR_MESSAGES.LOGIN_FAILED)
     }
 
     await this.rateLimiter.reset('loginPerAccount', account)
@@ -135,7 +137,7 @@ export class AuthResolver implements OnModuleInit {
   async logout(@Context() context: any): Promise<boolean> {
     const { req, res } = context
 
-    await this.authService.endSession(req.cookies['refresh-token'])
+    await this.authService.endSession(req.cookies[REFRESH_TOKEN_COOKIE])
 
     this.authCookies.clear(res)
 
@@ -164,9 +166,9 @@ export class AuthResolver implements OnModuleInit {
     await this.rateLimiter.consume(['resetPasswordPerIp', this.clientIp(context)])
 
     // Before the token is used up, so that a typo does not cost the user their link
-    if (data.newPassword !== data.confirmPassword) throw userInputError('Error resetting password. Kindly check your passwords.')
+    if (data.newPassword !== data.confirmPassword) throw userInputError(ERROR_MESSAGES.RESET_PASSWORD_FAILED)
 
-    const invalidLink = userInputError('This password reset link is invalid or has expired.')
+    const invalidLink = userInputError(ERROR_MESSAGES.INVALID_RESET_LINK)
     const userId = await this.passwordResets.consume(data.token)
 
     if (!userId) throw invalidLink

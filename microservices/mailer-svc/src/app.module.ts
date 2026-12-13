@@ -6,6 +6,7 @@ import { HealthModule } from './health/health.module'
 import { LoggingModule } from './logging/logging.module'
 import { MailerModule } from './mailer/mailer.module'
 import { mailOptions } from './mail.options'
+import { ENV } from './commons/env.constants'
 
 @Module({
   imports: [
@@ -15,13 +16,13 @@ import { mailOptions } from './mail.options'
       imports: [ConfigModule],
       useFactory: (configService: ConfigService) =>
         mailOptions({
-          NODE_ENV: configService.get<string>('NODE_ENV'),
-          SMTP_HOST: configService.get<string>('SMTP_HOST'),
-          SMTP_PORT: configService.get<string>('SMTP_PORT'),
-          SMTP_SECURE: configService.get<string>('SMTP_SECURE'),
-          SMTP_USER: configService.get<string>('SMTP_USER'),
-          SMTP_PASS: configService.get<string>('SMTP_PASS'),
-          MAIL_FROM: configService.get<string>('MAIL_FROM')
+          NODE_ENV: configService.get<string>(ENV.NODE_ENV),
+          SMTP_HOST: configService.get<string>(ENV.SMTP_HOST),
+          SMTP_PORT: configService.get<string>(ENV.SMTP_PORT),
+          SMTP_SECURE: configService.get<string>(ENV.SMTP_SECURE),
+          SMTP_USER: configService.get<string>(ENV.SMTP_USER),
+          SMTP_PASS: configService.get<string>(ENV.SMTP_PASS),
+          MAIL_FROM: configService.get<string>(ENV.MAIL_FROM)
         }),
       inject: [ConfigService]
     }),

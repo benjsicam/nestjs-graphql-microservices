@@ -7,6 +7,7 @@ import { catchError, Observable, tap, throwError } from 'rxjs'
 
 import { CLIENT_ERRORS, codeOf, toRpcError } from '../commons/rpc-errors'
 import { REQUEST_ID_KEY, requestContext, requestIdFrom } from './request-context'
+import { HealthController } from '../health/health.controller'
 
 /**
  * Logs one line for each call, with the method, its gRPC status and how long it took, and runs the call with the
@@ -30,7 +31,7 @@ export class RpcLoggingInterceptor implements NestInterceptor {
     const durationMs = () => Math.round(performance.now() - start)
 
     // Probes call the health check every few seconds
-    const completed = rpc.startsWith('HealthController.') ? 'debug' : 'info'
+    const completed = rpc.startsWith(`${HealthController.name}.`) ? 'debug' : 'info'
 
     return new Observable((subscriber) =>
       requestContext.run({ requestId }, () =>

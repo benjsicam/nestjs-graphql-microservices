@@ -1,6 +1,18 @@
 import { Controller } from '@nestjs/common'
 import { GrpcMethod } from '@nestjs/microservices'
 import { Observable, of } from 'rxjs'
+import { MAILER_PACKAGE, MAILER_SERVICE } from '../mailer/mailer.constants'
+
+/** The proto package of the standard gRPC health service, the service, and its methods. */
+export const HEALTH_PACKAGE = 'grpc.health.v1'
+export const HEALTH_SERVICE = 'Health'
+export const HEALTH_METHODS = {
+  CHECK: 'Check',
+  WATCH: 'Watch'
+} as const
+
+/** The service name that probes ask for to check that the process is up. */
+export const LIVENESS = 'liveness'
 
 export type ServingStatus = 'UNKNOWN' | 'SERVING' | 'NOT_SERVING' | 'SERVICE_UNKNOWN'
 
@@ -19,14 +31,14 @@ export interface IHealthCheckResponse {
  */
 @Controller()
 export class HealthController {
-  static readonly SERVICES = ['', 'liveness', 'mailer.MailerService']
+  static readonly SERVICES = ['', LIVENESS, `${MAILER_PACKAGE}.${MAILER_SERVICE}`]
 
-  @GrpcMethod('Health', 'Check')
+  @GrpcMethod(HEALTH_SERVICE, HEALTH_METHODS.CHECK)
   check({ service = '' }: IHealthCheckRequest = {}): IHealthCheckResponse {
     return { status: HealthController.SERVICES.includes(service) ? 'SERVING' : 'SERVICE_UNKNOWN' }
   }
 
-  @GrpcMethod('Health', 'Watch')
+  @GrpcMethod(HEALTH_SERVICE, HEALTH_METHODS.WATCH)
   watch(request: IHealthCheckRequest): Observable<IHealthCheckResponse> {
     return of(this.check(request))
   }

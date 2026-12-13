@@ -1,6 +1,8 @@
 import { randomUUID } from 'crypto'
 import { Observable, of, throwError } from 'rxjs'
 import { omit } from 'lodash'
+import { ERROR_MESSAGES } from '../graphql/errors'
+import { USER_METADATA_KEY } from '../grpc/client-options'
 
 /**
  * In-memory stand-ins for the gRPC microservices, used by the gateway's end-to-end tests.
@@ -77,7 +79,7 @@ export class FakeService {
 
     const row = this.rows.find((candidate) => candidate.id === id)
 
-    return row ? of(omit(row, this.omitFromFindUnique)) : throwError(() => grpcError(5, 'Record not found.'))
+    return row ? of(omit(row, this.omitFromFindUnique)) : throwError(() => grpcError(5, ERROR_MESSAGES.RECORD_NOT_FOUND))
   }
 
   findFirst(query: Row = {}): Observable<Row> {
@@ -85,7 +87,7 @@ export class FakeService {
 
     const row = this.rows.find((candidate) => matches(candidate, parse(query.where)))
 
-    return row ? of(row) : throwError(() => grpcError(5, 'Record not found.'))
+    return row ? of(row) : throwError(() => grpcError(5, ERROR_MESSAGES.RECORD_NOT_FOUND))
   }
 
   count(query: Row = {}): Observable<{ count: number }> {
@@ -110,9 +112,9 @@ export class FakeService {
 
     const row = this.rows.find((candidate) => candidate.id === id)
 
-    if (!row) return throwError(() => grpcError(5, 'Record not found.'))
+    if (!row) return throwError(() => grpcError(5, ERROR_MESSAGES.RECORD_NOT_FOUND))
 
-    if (metadata && row.author !== undefined && row.author !== metadata.get('user')[0]) {
+    if (metadata && row.author !== undefined && row.author !== metadata.get(USER_METADATA_KEY)[0]) {
       return throwError(() => grpcError(7, 'You are not allowed to modify this record.'))
     }
 

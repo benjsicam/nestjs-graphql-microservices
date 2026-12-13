@@ -6,6 +6,7 @@ import { LoggerModule } from 'nestjs-pino'
 import { RpcExceptionFilter } from '../commons/rpc-exception.filter'
 import { loggerOptions } from './logger.options'
 import { RpcLoggingInterceptor } from './rpc-logging.interceptor'
+import { ENV } from '../commons/env.constants'
 
 /** Structured logs (see loggerOptions), one line per call (RpcLoggingInterceptor), and gRPC statuses for every error. */
 @Module({
@@ -15,9 +16,9 @@ import { RpcLoggingInterceptor } from './rpc-logging.interceptor'
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => ({
         pinoHttp: loggerOptions({
-          NODE_ENV: configService.get<string>('NODE_ENV'),
-          LOG_LEVEL: configService.get<string>('LOG_LEVEL'),
-          LOG_FORMAT: configService.get<string>('LOG_FORMAT')
+          NODE_ENV: configService.get<string>(ENV.NODE_ENV),
+          LOG_LEVEL: configService.get<string>(ENV.LOG_LEVEL),
+          LOG_FORMAT: configService.get<string>(ENV.LOG_FORMAT)
         })
       })
     })

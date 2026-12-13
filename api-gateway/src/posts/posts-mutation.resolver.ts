@@ -13,12 +13,14 @@ import { User } from '../users/user.model'
 
 import { PostPayload, DeletePostPayload } from './post.model'
 import { CreatePostInput, UpdatePostInput } from './post.inputs'
-import { PUB_SUB_SERVICE } from '../commons/commons.module'
+import { PUB_SUB_SERVICE } from '../commons/commons.constants'
+import { POSTS_SERVICE_CLIENT, POSTS_SERVICE, POST_ADDED } from './posts.constants'
+import { USER_METADATA_KEY } from '../grpc/client-options'
 
 @Resolver()
 export class PostsMutationResolver implements OnModuleInit {
   constructor(
-    @Inject('PostsServiceClient')
+    @Inject(POSTS_SERVICE_CLIENT)
     private readonly postsServiceClient: ClientGrpcProxy,
 
     @Inject(PUB_SUB_SERVICE)
@@ -28,7 +30,7 @@ export class PostsMutationResolver implements OnModuleInit {
   private postsService: IPostsService
 
   onModuleInit(): void {
-    this.postsService = this.postsServiceClient.getService<IPostsService>('PostsService')
+    this.postsService = this.postsServiceClient.getService<IPostsService>(POSTS_SERVICE)
   }
 
   @Mutation(() => PostPayload)
@@ -41,7 +43,7 @@ export class PostsMutationResolver implements OnModuleInit {
       })
     )
 
-    this.pubSubService.publish('postAdded', post)
+    this.pubSubService.publish(POST_ADDED, post)
 
     return { post }
   }
@@ -51,7 +53,7 @@ export class PostsMutationResolver implements OnModuleInit {
   async updatePost(@CurrentUser() user: User, @Args('id', { type: () => ID }) id: string, @Args('data') data: UpdatePostInput): Promise<PostPayload> {
     const metadata: Metadata = new Metadata()
 
-    metadata.add('user', user.id)
+    metadata.add(USER_METADATA_KEY, user.id)
 
     const post = await lastValueFrom(
       this.postsService.update(

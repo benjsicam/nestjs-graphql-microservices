@@ -11,11 +11,12 @@ import { CurrentUser } from '../auth/user.decorator'
 import { User } from '../users/user.model'
 
 import { QueryUtils } from '../utils/query.utils'
+import { POSTS_SERVICE_CLIENT, POSTS_SERVICE } from './posts.constants'
 
 @Resolver(() => Post)
 export class PostsQueryResolver implements OnModuleInit {
   constructor(
-    @Inject('PostsServiceClient')
+    @Inject(POSTS_SERVICE_CLIENT)
     private readonly postsServiceClient: ClientGrpcProxy,
 
     private readonly queryUtils: QueryUtils
@@ -24,7 +25,7 @@ export class PostsQueryResolver implements OnModuleInit {
   private postsService: IPostsService
 
   onModuleInit(): void {
-    this.postsService = this.postsServiceClient.getService<IPostsService>('PostsService')
+    this.postsService = this.postsServiceClient.getService<IPostsService>(POSTS_SERVICE)
   }
 
   @Query(() => PostsConnection, { name: 'posts', nullable: true })

@@ -3,6 +3,7 @@ import { hostname } from 'node:os'
 import { LoggerOptions, stdTimeFunctions } from 'pino'
 
 import { currentRequestId } from './request-context'
+import { NODE_ENVS } from '../commons/env.constants'
 
 /** The name of the service, in every log line. */
 export const SERVICE_NAME = 'posts-svc'
@@ -25,7 +26,7 @@ export const logLevel = (env: Env): string => {
 }
 
 /** Human-readable logs for a developer's terminal (LOG_FORMAT=pretty, the default in development); JSON otherwise. */
-export const isPretty = (env: Env): boolean => (env.LOG_FORMAT ? env.LOG_FORMAT === 'pretty' : env.NODE_ENV === 'development')
+export const isPretty = (env: Env): boolean => (env.LOG_FORMAT ? env.LOG_FORMAT === 'pretty' : env.NODE_ENV === NODE_ENVS.DEVELOPMENT)
 
 /**
  * The options of the service's logger: one JSON object per line on stdout, for the platform to collect, with the

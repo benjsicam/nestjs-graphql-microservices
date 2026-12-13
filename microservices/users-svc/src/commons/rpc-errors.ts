@@ -4,23 +4,24 @@ import { RpcException } from '@nestjs/microservices'
 import { InvalidQueryError } from './query-args'
 import { InvalidCursorError } from './cursor-pagination'
 import { CacheUnavailableError } from '../cache/entity-cache'
+import { ERROR_MESSAGES } from './error-messages'
 
 const rpcException = (code: status, message: string): RpcException => new RpcException({ code, message })
 
-export const notFound = (): RpcException => rpcException(status.NOT_FOUND, 'Record not found.')
+export const notFound = (): RpcException => rpcException(status.NOT_FOUND, ERROR_MESSAGES.RECORD_NOT_FOUND)
 
-const UNAVAILABLE: [status, string] = [status.UNAVAILABLE, 'Service unavailable.']
-const INVALID_DATA: [status, string] = [status.INVALID_ARGUMENT, 'Invalid data.']
+const UNAVAILABLE: [status, string] = [status.UNAVAILABLE, ERROR_MESSAGES.SERVICE_UNAVAILABLE]
+const INVALID_DATA: [status, string] = [status.INVALID_ARGUMENT, ERROR_MESSAGES.INVALID_DATA]
 
 /**
  * The Prisma errors (https://www.prisma.io/docs/orm/reference/error-reference) that have a gRPC status of their own.
  * The messages are the services' own, since Prisma's name tables, columns and values.
  */
 const PRISMA_ERRORS: Record<string, [status, string]> = {
-  P2025: [status.NOT_FOUND, 'Record not found.'],
-  P2002: [status.ALREADY_EXISTS, 'Record already exists.'],
-  P2003: [status.FAILED_PRECONDITION, 'A related record does not exist.'],
-  P2014: [status.FAILED_PRECONDITION, 'The change would break a relation.'],
+  P2025: [status.NOT_FOUND, ERROR_MESSAGES.RECORD_NOT_FOUND],
+  P2002: [status.ALREADY_EXISTS, ERROR_MESSAGES.RECORD_EXISTS],
+  P2003: [status.FAILED_PRECONDITION, ERROR_MESSAGES.RELATED_RECORD_MISSING],
+  P2014: [status.FAILED_PRECONDITION, ERROR_MESSAGES.RELATION_VIOLATION],
   P2000: INVALID_DATA,
   P2005: INVALID_DATA,
   P2006: INVALID_DATA,
@@ -30,7 +31,7 @@ const PRISMA_ERRORS: Record<string, [status, string]> = {
   P2019: INVALID_DATA,
   P2020: INVALID_DATA,
   P2023: INVALID_DATA,
-  P2034: [status.ABORTED, 'Conflicting change. Try again.'],
+  P2034: [status.ABORTED, ERROR_MESSAGES.CONFLICTING_CHANGE],
   // The database cannot be reached, is out of connections or timed out
   P1001: UNAVAILABLE,
   P1002: UNAVAILABLE,
@@ -63,11 +64,11 @@ export function toRpcError(error: unknown): RpcException {
 
   const { name, code } = (error ?? {}) as { name?: string; code?: string }
 
-  if (name === 'PrismaClientValidationError') return rpcException(status.INVALID_ARGUMENT, 'Invalid query.')
+  if (name === 'PrismaClientValidationError') return rpcException(status.INVALID_ARGUMENT, ERROR_MESSAGES.INVALID_QUERY)
 
   if (name === 'PrismaClientKnownRequestError' && code && PRISMA_ERRORS[code]) return rpcException(...PRISMA_ERRORS[code])
 
   if (name === 'PrismaClientInitializationError') return rpcException(...UNAVAILABLE)
 
-  return rpcException(status.INTERNAL, 'Internal error.')
+  return rpcException(status.INTERNAL, ERROR_MESSAGES.INTERNAL_ERROR)
 }

@@ -5,6 +5,8 @@ import { PinoLogger } from 'nestjs-pino'
 import Redis from 'ioredis'
 
 import { CACHE_REDIS, EntityCache } from './entity-cache'
+import { ENV } from '../commons/env.constants'
+import { SERVICE_NAME } from '../logging/logger.options'
 
 /**
  * The Redis client of the read cache (see EntityCache). The service starts and serves without Redis: reads then go
@@ -19,10 +21,10 @@ import { CACHE_REDIS, EntityCache } from './entity-cache'
       inject: [ConfigService],
       useFactory: (configService: ConfigService): Redis =>
         new Redis({
-          host: configService.get<string>('REDIS_HOST'),
-          port: configService.get<number>('REDIS_PORT'),
-          password: configService.get<string>('REDIS_PASSWORD'),
-          keyPrefix: 'comments-svc:',
+          host: configService.get<string>(ENV.REDIS_HOST),
+          port: configService.get<number>(ENV.REDIS_PORT),
+          password: configService.get<string>(ENV.REDIS_PASSWORD),
+          keyPrefix: `${SERVICE_NAME}:`,
           lazyConnect: true,
           // A cache that is slow to answer is skipped, not waited for
           maxRetriesPerRequest: 1,

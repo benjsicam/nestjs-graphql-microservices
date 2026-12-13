@@ -5,6 +5,8 @@ import { ConfigService } from '@nestjs/config'
 import Redis from 'ioredis'
 
 import { REDIS } from '../redis/redis.module'
+import { ENV } from '../commons/env.constants'
+import { PASSWORD_RESET_KEY_PREFIX } from './auth.constants'
 
 /** How long a password reset link works. */
 export const PASSWORD_RESET_TTL_MINUTES = 30
@@ -49,7 +51,7 @@ export class PasswordResets {
     @Inject(REDIS) private readonly redis: Redis,
     configService: ConfigService
   ) {
-    this.url = passwordResetUrl(configService.get<string>('PASSWORD_RESET_URL'))
+    this.url = passwordResetUrl(configService.get<string>(ENV.PASSWORD_RESET_URL))
   }
 
   /** Creates the account's reset token, replacing any earlier one, and returns the link to send it in. */
@@ -82,6 +84,6 @@ export class PasswordResets {
   }
 
   private key(userId: string): string {
-    return `password-reset:${userId}`
+    return `${PASSWORD_RESET_KEY_PREFIX}:${userId}`
   }
 }

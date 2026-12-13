@@ -13,12 +13,14 @@ import { User } from '../users/user.model'
 
 import { Comment, CommentPayload, DeleteCommentPayload } from './comment.model'
 import { CreateCommentInput, UpdateCommentInput } from './comment.inputs'
-import { PUB_SUB_SERVICE } from '../commons/commons.module'
+import { PUB_SUB_SERVICE } from '../commons/commons.constants'
+import { COMMENTS_SERVICE_CLIENT, COMMENTS_SERVICE, COMMENT_ADDED } from './comments.constants'
+import { USER_METADATA_KEY } from '../grpc/client-options'
 
 @Resolver()
 export class CommentsMutationResolver implements OnModuleInit {
   constructor(
-    @Inject('CommentsServiceClient')
+    @Inject(COMMENTS_SERVICE_CLIENT)
     private readonly commentsServiceClient: ClientGrpcProxy,
 
     @Inject(PUB_SUB_SERVICE)
@@ -28,7 +30,7 @@ export class CommentsMutationResolver implements OnModuleInit {
   private commentsService: ICommentsService
 
   onModuleInit(): void {
-    this.commentsService = this.commentsServiceClient.getService<ICommentsService>('CommentsService')
+    this.commentsService = this.commentsServiceClient.getService<ICommentsService>(COMMENTS_SERVICE)
   }
 
   @Mutation(() => CommentPayload)
@@ -41,7 +43,7 @@ export class CommentsMutationResolver implements OnModuleInit {
       })
     )
 
-    this.pubSubService.publish('commentAdded', comment)
+    this.pubSubService.publish(COMMENT_ADDED, comment)
 
     return { comment }
   }
@@ -51,7 +53,7 @@ export class CommentsMutationResolver implements OnModuleInit {
   async updateComment(@CurrentUser() user: User, @Args('id', { type: () => ID }) id: string, @Args('data') data: UpdateCommentInput): Promise<CommentPayload> {
     const metadata: Metadata = new Metadata()
 
-    metadata.add('user', user.id)
+    metadata.add(USER_METADATA_KEY, user.id)
 
     const comment: Comment = await lastValueFrom(
       this.commentsService.update(

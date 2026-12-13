@@ -3,13 +3,14 @@ import { Module } from '@nestjs/common'
 import { ConfigModule, ConfigService } from '@nestjs/config'
 import { ClientGrpcProxy, ClientProxyFactory, Transport } from '@nestjs/microservices'
 
-import { HEALTH_CLIENTS, HealthController } from './health.controller'
+import { HEALTH_CLIENTS, HealthController, HEALTH_PACKAGE } from './health.controller'
+import { ENV } from '../commons/env.constants'
 
 const BACKENDS: Record<string, string> = {
-  users: 'USERS_SVC_URL',
-  posts: 'POSTS_SVC_URL',
-  comments: 'COMMENTS_SVC_URL',
-  mailer: 'MAILER_SVC_URL'
+  users: ENV.USERS_SVC_URL,
+  posts: ENV.POSTS_SVC_URL,
+  comments: ENV.COMMENTS_SVC_URL,
+  mailer: ENV.MAILER_SVC_URL
 }
 
 @Module({
@@ -29,7 +30,7 @@ const BACKENDS: Record<string, string> = {
                 transport: Transport.GRPC,
                 options: {
                   url: configService.get<string>(variable),
-                  package: 'grpc.health.v1',
+                  package: HEALTH_PACKAGE,
                   protoPath: join(__dirname, '../_proto/health.proto'),
                   loader: { keepCase: true, enums: String }
                 }

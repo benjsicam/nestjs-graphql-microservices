@@ -18,6 +18,7 @@ import { limitPlugins } from './graphql/limits'
 import { CSRF_HEADER, corsOptions, parseOrigins } from './graphql/security'
 import { yogaLogger } from './graphql/yoga-logger'
 import { YogaWebSocketDriver, YogaWebSocketDriverConfig } from './graphql/yoga.driver'
+import { ENV, NODE_ENVS } from './commons/env.constants'
 
 @Module({
   imports: [
@@ -28,8 +29,8 @@ import { YogaWebSocketDriver, YogaWebSocketDriverConfig } from './graphql/yoga.d
       imports: [ConfigModule],
       inject: [ConfigService],
       useFactory: (configService: ConfigService): YogaWebSocketDriverConfig => {
-        const production = configService.get<string>('NODE_ENV') === 'production'
-        const allowedOrigins = parseOrigins(configService.get<string>('CORS_ORIGINS'))
+        const production = configService.get<string>(ENV.NODE_ENV) === NODE_ENVS.PRODUCTION
+        const allowedOrigins = parseOrigins(configService.get<string>(ENV.CORS_ORIGINS))
 
         return {
           path: '/',
@@ -46,7 +47,7 @@ import { YogaWebSocketDriver, YogaWebSocketDriverConfig } from './graphql/yoga.d
           maskedErrors: { maskError },
           // Through the application's logger, as JSON, with the request id
           logging: yogaLogger({
-            LOG_LEVEL: configService.get<string>('LOG_LEVEL')
+            LOG_LEVEL: configService.get<string>(ENV.LOG_LEVEL)
           }),
           plugins: [
             // A request must be JSON or carry the CSRF header, which a cross-site page cannot send without passing CORS

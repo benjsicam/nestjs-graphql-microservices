@@ -7,6 +7,7 @@ import { RefreshSessions } from './refresh-sessions'
 import { TokenVersions } from './token-versions'
 
 import { User } from '../users/user.model'
+import { JWT_ACCESS_TOKEN_SERVICE, JWT_REFRESH_TOKEN_SERVICE } from './auth.constants'
 
 /**
  * What a valid refresh token identifies: its account, its session (`fam` claim), itself (`jti` claim) and the
@@ -28,10 +29,10 @@ export interface SessionTokens {
 @Injectable()
 export class AuthService {
   constructor(
-    @Inject('JwtAccessTokenService')
+    @Inject(JWT_ACCESS_TOKEN_SERVICE)
     private readonly accessTokenService: JwtService,
 
-    @Inject('JwtRefreshTokenService')
+    @Inject(JWT_REFRESH_TOKEN_SERVICE)
     private readonly refreshTokenService: JwtService,
 
     private readonly refreshSessions: RefreshSessions,

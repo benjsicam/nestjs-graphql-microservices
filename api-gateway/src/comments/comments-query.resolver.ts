@@ -8,11 +8,12 @@ import { Comment, CommentsConnection } from './comment.model'
 import { CommentCountArgs, CommentsArgs } from './comment.args'
 
 import { QueryUtils } from '../utils/query.utils'
+import { COMMENTS_SERVICE_CLIENT, COMMENTS_SERVICE } from './comments.constants'
 
 @Resolver(() => Comment)
 export class CommentsQueryResolver implements OnModuleInit {
   constructor(
-    @Inject('CommentsServiceClient')
+    @Inject(COMMENTS_SERVICE_CLIENT)
     private readonly commentsServiceClient: ClientGrpcProxy,
 
     private readonly queryUtils: QueryUtils
@@ -21,7 +22,7 @@ export class CommentsQueryResolver implements OnModuleInit {
   private commentsService: ICommentsService
 
   onModuleInit(): void {
-    this.commentsService = this.commentsServiceClient.getService<ICommentsService>('CommentsService')
+    this.commentsService = this.commentsServiceClient.getService<ICommentsService>(COMMENTS_SERVICE)
   }
 
   @Query(() => CommentsConnection, { name: 'comments', nullable: true })

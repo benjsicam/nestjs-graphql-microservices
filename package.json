@@ -3,14 +3,15 @@
   "version": "1.0.0",
   "description": "A sample GraphQL API Gateway with gRPC back-end microservices built using the NestJS framework.",
   "scripts": {
-    "docs:proto-gen": "./scripts/generate-proto-docs.sh",
-    "install": "./scripts/install.sh",
-    "lint": "./scripts/lint.sh",
-    "build": "./scripts/build.sh",
-    "docker:build": "docker compose build",
-    "docker:start": "docker compose up",
-    "docker:teardown": "docker compose down",
-    "start": "npm run install && npm run lint && npm run build && npm run docker:build && npm run docker:start"
+    "docs:proto-gen": "make proto-docs",
+    "install": "make install",
+    "lint": "make lint",
+    "build": "make build",
+    "docker:build": "make docker-build",
+    "docker:start": "make docker-start",
+    "docker:teardown": "make docker-teardown",
+    "jwt:secret": "make jwt-secret",
+    "start": "make start"
   },
   "repository": {
     "type": "git",

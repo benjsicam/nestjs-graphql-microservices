@@ -69,6 +69,11 @@ export class AuthService {
     return this.startSessionAt(user, await this.tokenVersions.revokeAll(user.id))
   }
 
+  /** Revokes every session of the account, and its access tokens, as after a password reset: no one stays signed in. */
+  async revokeSessions(userId: string): Promise<void> {
+    await this.tokenVersions.revokeAll(userId)
+  }
+
   /**
    * Replaces the refresh token presented with a new one, which it returns. It returns null, and revokes the session,
    * if the token presented had already been replaced: refresh tokens are single use.

@@ -8,16 +8,18 @@ import { AuthService } from './auth.service'
 import { AuthResolver } from './auth.resolver'
 import { JwtStrategy } from './jwt.strategy'
 import { JwtRefreshStrategy } from './jwt-refresh.strategy'
+import { PasswordResets } from './password-resets'
 import { RateLimiter } from './rate-limiter'
 import { RefreshSessions } from './refresh-sessions'
 import { TokenVersions } from './token-versions'
 
+import { MailerModule } from '../mailer/mailer.module'
 import { UsersModule } from '../users/users.module'
 import { UtilsModule } from '../utils/utils.module'
 import { RedisModule } from '../redis/redis.module'
 
 @Module({
-  imports: [ConfigModule, UtilsModule, RedisModule, PassportModule.register({ defaultStrategy: 'jwt' }), forwardRef(() => UsersModule)],
+  imports: [ConfigModule, UtilsModule, RedisModule, PassportModule.register({ defaultStrategy: 'jwt' }), MailerModule, forwardRef(() => UsersModule)],
   providers: [
     AuthService,
     JwtStrategy,
@@ -26,6 +28,7 @@ import { RedisModule } from '../redis/redis.module'
     RateLimiter,
     RefreshSessions,
     TokenVersions,
+    PasswordResets,
     AuthCookies,
     {
       provide: 'JwtAccessTokenService',
@@ -56,6 +59,6 @@ import { RedisModule } from '../redis/redis.module'
       }
     }
   ],
-  exports: [AuthService, AuthCookies, RateLimiter]
+  exports: [AuthService, AuthCookies, RateLimiter, PasswordResets]
 })
 export class AuthModule {}

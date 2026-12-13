@@ -10,11 +10,12 @@ import { UsersMutationResolver } from './users-mutation.resolver'
 import { UtilsModule } from '../utils/utils.module'
 import { grpcChannelOptions } from '../grpc/client-options'
 import { AuthModule } from '../auth/auth.module'
+import { MailerModule } from '../mailer/mailer.module'
 import { CommentsModule } from '../comments/comments.module'
 import { PostsModule } from '../posts/posts.module'
 
 @Module({
-  imports: [ConfigModule, UtilsModule, forwardRef(() => AuthModule), forwardRef(() => CommentsModule), forwardRef(() => PostsModule)],
+  imports: [ConfigModule, UtilsModule, MailerModule, forwardRef(() => AuthModule), forwardRef(() => CommentsModule), forwardRef(() => PostsModule)],
   providers: [
     UsersTypeResolver,
     UsersQueryResolver,

@@ -7,18 +7,16 @@ services:
       - "mailer-svc"
     ports:
       - "50051:50051"
-    depends_on:
-      - "db"
-      - "cache"
     environment:
       NODE_ENV: "test"
       GRPC_HOST: "0.0.0.0"
       GRPC_PORT: "50051"
-      SMTP_HOST: "smtp.gmail.com"
-      SMTP_PORT: "587"
-      SMTP_SECURE: "true"
-      SMTP_USER: "username@gmail.com"
-      SMTP_PASS: "password"
+      # Mailpit catches every mail: read them on http://localhost:8025
+      SMTP_HOST: "mailpit"
+      SMTP_PORT: "1025"
+      SMTP_SECURE: "false"
+    depends_on:
+      - "mailpit"
     healthcheck:
       test: ["CMD", "/bin/grpc_health_probe", "-addr=:50051"]
       interval: 10s
@@ -26,6 +24,14 @@ services:
       retries: 5
       start_period: 15s
     restart: "on-failure"
+
+  mailpit:
+    image: "axllent/mailpit:v1.35"
+    networks:
+      - "mailer-svc"
+    ports:
+      # The web UI shows every mail, password reset links included: this machine only
+      - "127.0.0.1:8025:8025"
 
 networks:
   mailer-svc:

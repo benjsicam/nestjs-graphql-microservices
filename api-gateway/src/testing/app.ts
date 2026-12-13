@@ -7,6 +7,7 @@ import { Test } from '@nestjs/testing'
 import { PubSub } from 'graphql-subscriptions'
 import Redis from 'ioredis'
 import RedisMock from 'ioredis-mock'
+import { of } from 'rxjs'
 
 import { AppModule } from '../app.module'
 import { createAdapter, setupApp } from '../app.setup'
@@ -22,7 +23,13 @@ export interface TestApp {
   comments: FakeService
   health: Record<string, Mock>
   redis: Redis
+  /** mailer-svc's send */
+  mailer: { send: Mock }
 }
+
+/** The mails sent so far, with their data decoded. */
+export const sentMails = (mailer: { send: Mock }): { template: string; to: string; data: Record<string, any> }[] =>
+  mailer.send.mock.calls.map(([{ template, to, data }]) => ({ template, to, data: JSON.parse(Buffer.from(data).toString()) }))
 
 /** Starts the whole gateway on a free port, with in-memory fakes of the microservices, the Redis pub/sub and Redis. */
 export const startApp = async (env: Record<string, string> = {}): Promise<TestApp> => {
@@ -37,6 +44,7 @@ export const startApp = async (env: Record<string, string> = {}): Promise<TestAp
     POSTS_SVC_URL: 'localhost:2',
     COMMENTS_SVC_URL: 'localhost:3',
     MAILER_SVC_URL: 'localhost:4',
+    PASSWORD_RESET_URL: 'https://app.example.com/reset-password',
     CORS_ORIGINS: '',
     TRUST_PROXY: '',
     ...env
@@ -46,6 +54,7 @@ export const startApp = async (env: Record<string, string> = {}): Promise<TestAp
   const posts = new FakeService()
   const comments = new FakeService()
   const health = { users: vi.fn(), posts: vi.fn() }
+  const mailer = { send: vi.fn(() => of({ isSent: true })) }
   // In memory, and running the Lua scripts. Instances share their data, so a test file flushes it between tests.
   const redis: Redis = new RedisMock({ keyPrefix: 'gateway:' })
 
@@ -56,6 +65,8 @@ export const startApp = async (env: Record<string, string> = {}): Promise<TestAp
     .useValue(fakeClient(posts))
     .overrideProvider('CommentsServiceClient')
     .useValue(fakeClient(comments))
+    .overrideProvider('MailerServiceClient')
+    .useValue(fakeClient(mailer))
     .overrideProvider('PubSubService')
     .useValue(new PubSub())
     .overrideProvider(REDIS)
@@ -68,5 +79,5 @@ export const startApp = async (env: Record<string, string> = {}): Promise<TestAp
 
   await app.listen(0, '127.0.0.1')
 
-  return { app, url: `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}/`, users, posts, comments, health, redis }
+  return { app, url: `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}/`, users, posts, comments, health, redis, mailer }
 }

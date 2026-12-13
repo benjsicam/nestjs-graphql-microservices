@@ -1,2 +1,6 @@
-p Hi #{data.postAuthor},
-p #{data.commentAuthor} commented: "#{data.comment}" to your post: #{data.post}
+extends layouts/main
+
+block content
+  p Hi #{postAuthor},
+  p #{commentAuthor} commented on your post "#{post}":
+  blockquote #{comment}

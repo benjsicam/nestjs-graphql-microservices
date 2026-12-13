@@ -13,6 +13,7 @@ import { User } from '../users/user.model'
 
 import { Comment, CommentPayload, DeleteCommentPayload } from './comment.model'
 import { CreateCommentInput, UpdateCommentInput } from './comment.inputs'
+import { PUB_SUB_SERVICE } from '../commons/commons.module'
 
 @Resolver()
 export class CommentsMutationResolver implements OnModuleInit {
@@ -20,7 +21,7 @@ export class CommentsMutationResolver implements OnModuleInit {
     @Inject('CommentsServiceClient')
     private readonly commentsServiceClient: ClientGrpcProxy,
 
-    @Inject('PubSubService')
+    @Inject(PUB_SUB_SERVICE)
     private readonly pubSubService: PubSub
   ) {}
 

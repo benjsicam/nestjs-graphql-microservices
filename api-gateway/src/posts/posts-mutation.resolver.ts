@@ -13,6 +13,7 @@ import { User } from '../users/user.model'
 
 import { PostPayload, DeletePostPayload } from './post.model'
 import { CreatePostInput, UpdatePostInput } from './post.inputs'
+import { PUB_SUB_SERVICE } from '../commons/commons.module'
 
 @Resolver()
 export class PostsMutationResolver implements OnModuleInit {
@@ -20,7 +21,7 @@ export class PostsMutationResolver implements OnModuleInit {
     @Inject('PostsServiceClient')
     private readonly postsServiceClient: ClientGrpcProxy,
 
-    @Inject('PubSubService')
+    @Inject(PUB_SUB_SERVICE)
     private readonly pubSubService: PubSub
   ) {}
 

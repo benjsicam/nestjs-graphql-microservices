@@ -4,11 +4,11 @@ import { GrpcMethod, RpcException } from '@nestjs/microservices'
 import { Metadata, status } from '@grpc/grpc-js'
 import { get, isEmpty } from 'lodash'
 
-import { ICount, IQuery } from '../commons/commons.interface'
+import { ICount, Iid, IQuery } from '../commons/commons.interface'
 import { ICommentsService, ICommentUpdateInput } from './comments.interface'
-import { IFindPayload } from '../commons/cursor-pagination.interface'
+import { IConnection } from '../commons/cursor-pagination.interface'
 import { notFound } from '../commons/rpc-errors'
-import { parseWhere } from '../commons/query-parser'
+import { toOrderBy, toSelect, toWhere } from '../commons/query-args'
 
 import { CommentDto } from './comment.dto'
 
@@ -21,47 +21,47 @@ export class CommentsController {
     logger.setContext(CommentsController.name)
   }
 
-  @GrpcMethod('CommentsService', 'find')
-  async find(query: IQuery): Promise<IFindPayload<CommentDto>> {
-    this.logger.info('CommentsController#findAll.call %o', query)
+  @GrpcMethod('CommentsService', 'findMany')
+  async findMany(query: IQuery): Promise<IConnection<CommentDto>> {
+    this.logger.info('CommentsController#findMany.call %o', query)
 
-    const result: IFindPayload<CommentDto> = await this.service.find({
-      attributes: !isEmpty(query.select) ? ['id'].concat(query.select) : undefined,
-      where: parseWhere(query.where),
-      order: !isEmpty(query.orderBy) ? [query.orderBy] : undefined,
-      limit: query.limit > 0 ? query.limit : 25,
-      before: !isEmpty(query.before) ? query.before : undefined,
-      after: !isEmpty(query.after) ? query.after : undefined
+    const result = await this.service.findMany({
+      select: toSelect(query.select),
+      where: toWhere(query.where),
+      orderBy: toOrderBy(query.orderBy),
+      take: query.take,
+      before: query.before || undefined,
+      after: query.after || undefined
     })
 
-    this.logger.info('CommentsController#findAll.result %o', result)
+    this.logger.info('CommentsController#findMany.result %o', result)
 
     return result
   }
 
-  @GrpcMethod('CommentsService', 'findById')
-  async findById({ id }: { id: string }): Promise<CommentDto> {
-    this.logger.info('CommentsController#findById.call %o', id)
+  @GrpcMethod('CommentsService', 'findUnique')
+  async findUnique({ id }: Iid): Promise<CommentDto> {
+    this.logger.info('CommentsController#findUnique.call %o', id)
 
-    const result = await this.service.findById(id)
+    const result = await this.service.findUnique(id)
 
-    this.logger.info('CommentsController#findById.result %o', result)
+    this.logger.info('CommentsController#findUnique.result %o', result)
 
     if (isEmpty(result)) throw notFound()
 
     return result
   }
 
-  @GrpcMethod('CommentsService', 'findOne')
-  async findOne(query: IQuery): Promise<CommentDto> {
-    this.logger.info('CommentsController#findOne.call %o', query)
+  @GrpcMethod('CommentsService', 'findFirst')
+  async findFirst(query: IQuery): Promise<CommentDto> {
+    this.logger.info('CommentsController#findFirst.call %o', query)
 
-    const result = await this.service.findOne({
-      attributes: !isEmpty(query.select) ? query.select : undefined,
-      where: parseWhere(query.where)
+    const result = await this.service.findFirst({
+      select: toSelect(query.select),
+      where: toWhere(query.where)
     })
 
-    this.logger.info('CommentsController#findOne.result %o', result)
+    this.logger.info('CommentsController#findFirst.result %o', result)
 
     if (isEmpty(result)) throw notFound()
 
@@ -72,7 +72,7 @@ export class CommentsController {
   async count(query: IQuery): Promise<ICount> {
     this.logger.info('CommentsController#count.call %o', query)
 
-    const count: number = await this.service.count({ where: parseWhere(query.where) })
+    const count: number = await this.service.count({ where: toWhere(query.where) })
 
     this.logger.info('CommentsController#count.result %o', count)
 
@@ -96,7 +96,7 @@ export class CommentsController {
 
     const { id, data } = input
     const user: string = get(metadata.getMap(), 'user', '').toString()
-    const comment = await this.service.findById(id)
+    const comment = await this.service.findUnique(id)
 
     if (isEmpty(comment)) throw notFound()
 
@@ -109,13 +109,13 @@ export class CommentsController {
     return result
   }
 
-  @GrpcMethod('CommentsService', 'destroy')
-  async destroy(query: IQuery): Promise<ICount> {
-    this.logger.info('CommentsController#destroy.call %o', query)
+  @GrpcMethod('CommentsService', 'deleteMany')
+  async deleteMany(query: IQuery): Promise<ICount> {
+    this.logger.info('CommentsController#deleteMany.call %o', query)
 
-    const count: number = await this.service.destroy({ where: parseWhere(query.where) })
+    const count: number = await this.service.deleteMany({ where: toWhere(query.where) })
 
-    this.logger.info('CommentsController#destroy.result %o', count)
+    this.logger.info('CommentsController#deleteMany.result %o', count)
 
     return { count }
   }

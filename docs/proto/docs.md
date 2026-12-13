@@ -3,73 +3,65 @@
 
 ## Table of Contents
 
-- [comment.proto](#comment.proto)
-    - [Comment](#comment.Comment)
-    - [CommentEdge](#comment.CommentEdge)
-    - [CreateCommentInput](#comment.CreateCommentInput)
-    - [FindCommentsPayload](#comment.FindCommentsPayload)
-    - [UpdateCommentInput](#comment.UpdateCommentInput)
+- [comment.proto](#comment-proto)
+    - [Comment](#comment-Comment)
+    - [CommentEdge](#comment-CommentEdge)
+    - [CreateCommentInput](#comment-CreateCommentInput)
+    - [FindCommentsPayload](#comment-FindCommentsPayload)
+    - [UpdateCommentInput](#comment-UpdateCommentInput)
   
+    - [CommentsService](#comment-CommentsService)
   
+- [commons.proto](#commons-proto)
+    - [Count](#commons-Count)
+    - [Id](#commons-Id)
+    - [PageInfo](#commons-PageInfo)
+    - [Query](#commons-Query)
   
-    - [CommentService](#comment.CommentService)
+- [health.proto](#health-proto)
+    - [HealthCheckRequest](#grpc-health-v1-HealthCheckRequest)
+    - [HealthCheckResponse](#grpc-health-v1-HealthCheckResponse)
   
-
-- [commons.proto](#commons.proto)
-    - [Count](#commons.Count)
-    - [Id](#commons.Id)
-    - [PageInfo](#commons.PageInfo)
-    - [Query](#commons.Query)
+    - [HealthCheckResponse.ServingStatus](#grpc-health-v1-HealthCheckResponse-ServingStatus)
   
+    - [Health](#grpc-health-v1-Health)
   
+- [mailer.proto](#mailer-proto)
+    - [SendMailInput](#mailer-SendMailInput)
+    - [SendMailPayload](#mailer-SendMailPayload)
   
+    - [MailerService](#mailer-MailerService)
   
-
-- [mailer.proto](#mailer.proto)
-    - [SendMailInput](#mailer.SendMailInput)
-    - [SendMailPayload](#mailer.SendMailPayload)
+- [post.proto](#post-proto)
+    - [CreatePostInput](#post-CreatePostInput)
+    - [FindPostsPayload](#post-FindPostsPayload)
+    - [Post](#post-Post)
+    - [PostEdge](#post-PostEdge)
+    - [UpdatePostInput](#post-UpdatePostInput)
   
+    - [PostsService](#post-PostsService)
   
+- [user.proto](#user-proto)
+    - [CreateUserInput](#user-CreateUserInput)
+    - [FindUsersPayload](#user-FindUsersPayload)
+    - [UpdateUserInput](#user-UpdateUserInput)
+    - [User](#user-User)
+    - [UserEdge](#user-UserEdge)
   
-    - [MailerService](#mailer.MailerService)
+    - [UsersService](#user-UsersService)
   
-
-- [post.proto](#post.proto)
-    - [CreatePostInput](#post.CreatePostInput)
-    - [FindPostsPayload](#post.FindPostsPayload)
-    - [Post](#post.Post)
-    - [PostEdge](#post.PostEdge)
-    - [UpdatePostInput](#post.UpdatePostInput)
-  
-  
-  
-    - [PostService](#post.PostService)
-  
-
-- [user.proto](#user.proto)
-    - [CreateUserInput](#user.CreateUserInput)
-    - [FindUsersPayload](#user.FindUsersPayload)
-    - [UpdateUserInput](#user.UpdateUserInput)
-    - [User](#user.User)
-    - [UserEdge](#user.UserEdge)
-  
-  
-  
-    - [UserService](#user.UserService)
-  
-
 - [Scalar Value Types](#scalar-value-types)
 
 
 
-<a name="comment.proto"></a>
+<a name="comment-proto"></a>
 <p align="right"><a href="#top">Top</a></p>
 
 ## comment.proto
 
 
 
-<a name="comment.Comment"></a>
+<a name="comment-Comment"></a>
 
 ### Comment
 
@@ -90,7 +82,7 @@
 
 
 
-<a name="comment.CommentEdge"></a>
+<a name="comment-CommentEdge"></a>
 
 ### CommentEdge
 
@@ -98,7 +90,7 @@
 
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
-| node | [Comment](#comment.Comment) |  |  |
+| node | [Comment](#comment-Comment) |  |  |
 | cursor | [string](#string) |  |  |
 
 
@@ -106,7 +98,7 @@
 
 
 
-<a name="comment.CreateCommentInput"></a>
+<a name="comment-CreateCommentInput"></a>
 
 ### CreateCommentInput
 
@@ -123,7 +115,7 @@
 
 
 
-<a name="comment.FindCommentsPayload"></a>
+<a name="comment-FindCommentsPayload"></a>
 
 ### FindCommentsPayload
 
@@ -131,15 +123,15 @@
 
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
-| edges | [CommentEdge](#comment.CommentEdge) | repeated |  |
-| pageInfo | [commons.PageInfo](#commons.PageInfo) |  |  |
+| edges | [CommentEdge](#comment-CommentEdge) | repeated |  |
+| pageInfo | [commons.PageInfo](#commons-PageInfo) |  |  |
 
 
 
 
 
 
-<a name="comment.UpdateCommentInput"></a>
+<a name="comment-UpdateCommentInput"></a>
 
 ### UpdateCommentInput
 
@@ -148,7 +140,7 @@
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
 | id | [string](#string) |  |  |
-| data | [Comment](#comment.Comment) |  |  |
+| data | [Comment](#comment-Comment) |  |  |
 
 
 
@@ -161,33 +153,33 @@
  
 
 
-<a name="comment.CommentService"></a>
+<a name="comment-CommentsService"></a>
 
-### CommentService
+### CommentsService
 
 
 | Method Name | Request Type | Response Type | Description |
 | ----------- | ------------ | ------------- | ------------|
-| find | [.commons.Query](#commons.Query) | [FindCommentsPayload](#comment.FindCommentsPayload) |  |
-| findById | [.commons.Id](#commons.Id) | [Comment](#comment.Comment) |  |
-| findOne | [.commons.Query](#commons.Query) | [Comment](#comment.Comment) |  |
-| count | [.commons.Query](#commons.Query) | [.commons.Count](#commons.Count) |  |
-| create | [CreateCommentInput](#comment.CreateCommentInput) | [Comment](#comment.Comment) |  |
-| update | [UpdateCommentInput](#comment.UpdateCommentInput) | [Comment](#comment.Comment) |  |
-| destroy | [.commons.Query](#commons.Query) | [.commons.Count](#commons.Count) |  |
+| findMany | [.commons.Query](#commons-Query) | [FindCommentsPayload](#comment-FindCommentsPayload) |  |
+| findUnique | [.commons.Id](#commons-Id) | [Comment](#comment-Comment) |  |
+| findFirst | [.commons.Query](#commons-Query) | [Comment](#comment-Comment) |  |
+| count | [.commons.Query](#commons-Query) | [.commons.Count](#commons-Count) |  |
+| create | [CreateCommentInput](#comment-CreateCommentInput) | [Comment](#comment-Comment) |  |
+| update | [UpdateCommentInput](#comment-UpdateCommentInput) | [Comment](#comment-Comment) |  |
+| deleteMany | [.commons.Query](#commons-Query) | [.commons.Count](#commons-Count) |  |
 
  
 
 
 
-<a name="commons.proto"></a>
+<a name="commons-proto"></a>
 <p align="right"><a href="#top">Top</a></p>
 
 ## commons.proto
 
 
 
-<a name="commons.Count"></a>
+<a name="commons-Count"></a>
 
 ### Count
 
@@ -202,7 +194,7 @@
 
 
 
-<a name="commons.Id"></a>
+<a name="commons-Id"></a>
 
 ### Id
 
@@ -217,7 +209,7 @@
 
 
 
-<a name="commons.PageInfo"></a>
+<a name="commons-PageInfo"></a>
 
 ### PageInfo
 
@@ -235,19 +227,19 @@
 
 
 
-<a name="commons.Query"></a>
+<a name="commons-Query"></a>
 
 ### Query
-
+Prisma query arguments.
 
 
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
-| select | [string](#string) | repeated |  |
-| where | [string](#string) |  |  |
-| orderBy | [string](#string) | repeated |  |
-| limit | [int32](#int32) |  |  |
-| before | [string](#string) |  |  |
+| select | [string](#string) | repeated | Fields to return, as in Prisma&#39;s `select`. All fields when empty. |
+| where | [string](#string) |  | A JSON-encoded Prisma where input, e.g. {&#34;name&#34;:{&#34;contains&#34;:&#34;jane&#34;,&#34;mode&#34;:&#34;insensitive&#34;}}. |
+| orderBy | [string](#string) |  | A JSON-encoded Prisma orderBy input, e.g. [{&#34;createdAt&#34;:&#34;desc&#34;}]. |
+| take | [int32](#int32) |  | The page size for findMany. 25 when zero. |
+| before | [string](#string) |  | Cursors from PageInfo, to page backward from `before` or forward from `after`. |
 | after | [string](#string) |  |  |
 
 
@@ -264,14 +256,85 @@
 
 
 
-<a name="mailer.proto"></a>
+<a name="health-proto"></a>
+<p align="right"><a href="#top">Top</a></p>
+
+## health.proto
+
+
+
+<a name="grpc-health-v1-HealthCheckRequest"></a>
+
+### HealthCheckRequest
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| service | [string](#string) |  |  |
+
+
+
+
+
+
+<a name="grpc-health-v1-HealthCheckResponse"></a>
+
+### HealthCheckResponse
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| status | [HealthCheckResponse.ServingStatus](#grpc-health-v1-HealthCheckResponse-ServingStatus) |  |  |
+
+
+
+
+
+ 
+
+
+<a name="grpc-health-v1-HealthCheckResponse-ServingStatus"></a>
+
+### HealthCheckResponse.ServingStatus
+
+
+| Name | Number | Description |
+| ---- | ------ | ----------- |
+| UNKNOWN | 0 |  |
+| SERVING | 1 |  |
+| NOT_SERVING | 2 |  |
+| SERVICE_UNKNOWN | 3 |  |
+
+
+ 
+
+ 
+
+
+<a name="grpc-health-v1-Health"></a>
+
+### Health
+
+
+| Method Name | Request Type | Response Type | Description |
+| ----------- | ------------ | ------------- | ------------|
+| Check | [HealthCheckRequest](#grpc-health-v1-HealthCheckRequest) | [HealthCheckResponse](#grpc-health-v1-HealthCheckResponse) |  |
+| Watch | [HealthCheckRequest](#grpc-health-v1-HealthCheckRequest) | [HealthCheckResponse](#grpc-health-v1-HealthCheckResponse) stream |  |
+
+ 
+
+
+
+<a name="mailer-proto"></a>
 <p align="right"><a href="#top">Top</a></p>
 
 ## mailer.proto
 
 
 
-<a name="mailer.SendMailInput"></a>
+<a name="mailer-SendMailInput"></a>
 
 ### SendMailInput
 
@@ -288,7 +351,7 @@
 
 
 
-<a name="mailer.SendMailPayload"></a>
+<a name="mailer-SendMailPayload"></a>
 
 ### SendMailPayload
 
@@ -309,27 +372,27 @@
  
 
 
-<a name="mailer.MailerService"></a>
+<a name="mailer-MailerService"></a>
 
 ### MailerService
 
 
 | Method Name | Request Type | Response Type | Description |
 | ----------- | ------------ | ------------- | ------------|
-| send | [SendMailInput](#mailer.SendMailInput) | [SendMailPayload](#mailer.SendMailPayload) |  |
+| send | [SendMailInput](#mailer-SendMailInput) | [SendMailPayload](#mailer-SendMailPayload) |  |
 
  
 
 
 
-<a name="post.proto"></a>
+<a name="post-proto"></a>
 <p align="right"><a href="#top">Top</a></p>
 
 ## post.proto
 
 
 
-<a name="post.CreatePostInput"></a>
+<a name="post-CreatePostInput"></a>
 
 ### CreatePostInput
 
@@ -347,7 +410,7 @@
 
 
 
-<a name="post.FindPostsPayload"></a>
+<a name="post-FindPostsPayload"></a>
 
 ### FindPostsPayload
 
@@ -355,15 +418,15 @@
 
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
-| edges | [PostEdge](#post.PostEdge) | repeated |  |
-| pageInfo | [commons.PageInfo](#commons.PageInfo) |  |  |
+| edges | [PostEdge](#post-PostEdge) | repeated |  |
+| pageInfo | [commons.PageInfo](#commons-PageInfo) |  |  |
 
 
 
 
 
 
-<a name="post.Post"></a>
+<a name="post-Post"></a>
 
 ### Post
 
@@ -385,7 +448,7 @@
 
 
 
-<a name="post.PostEdge"></a>
+<a name="post-PostEdge"></a>
 
 ### PostEdge
 
@@ -393,7 +456,7 @@
 
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
-| node | [Post](#post.Post) |  |  |
+| node | [Post](#post-Post) |  |  |
 | cursor | [string](#string) |  |  |
 
 
@@ -401,7 +464,7 @@
 
 
 
-<a name="post.UpdatePostInput"></a>
+<a name="post-UpdatePostInput"></a>
 
 ### UpdatePostInput
 
@@ -410,7 +473,7 @@
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
 | id | [string](#string) |  |  |
-| data | [Post](#post.Post) |  |  |
+| data | [Post](#post-Post) |  |  |
 
 
 
@@ -423,33 +486,33 @@
  
 
 
-<a name="post.PostService"></a>
+<a name="post-PostsService"></a>
 
-### PostService
+### PostsService
 
 
 | Method Name | Request Type | Response Type | Description |
 | ----------- | ------------ | ------------- | ------------|
-| find | [.commons.Query](#commons.Query) | [FindPostsPayload](#post.FindPostsPayload) |  |
-| findById | [.commons.Id](#commons.Id) | [Post](#post.Post) |  |
-| findOne | [.commons.Query](#commons.Query) | [Post](#post.Post) |  |
-| count | [.commons.Query](#commons.Query) | [.commons.Count](#commons.Count) |  |
-| create | [CreatePostInput](#post.CreatePostInput) | [Post](#post.Post) |  |
-| update | [UpdatePostInput](#post.UpdatePostInput) | [Post](#post.Post) |  |
-| destroy | [.commons.Query](#commons.Query) | [.commons.Count](#commons.Count) |  |
+| findMany | [.commons.Query](#commons-Query) | [FindPostsPayload](#post-FindPostsPayload) |  |
+| findUnique | [.commons.Id](#commons-Id) | [Post](#post-Post) |  |
+| findFirst | [.commons.Query](#commons-Query) | [Post](#post-Post) |  |
+| count | [.commons.Query](#commons-Query) | [.commons.Count](#commons-Count) |  |
+| create | [CreatePostInput](#post-CreatePostInput) | [Post](#post-Post) |  |
+| update | [UpdatePostInput](#post-UpdatePostInput) | [Post](#post-Post) |  |
+| deleteMany | [.commons.Query](#commons-Query) | [.commons.Count](#commons-Count) |  |
 
  
 
 
 
-<a name="user.proto"></a>
+<a name="user-proto"></a>
 <p align="right"><a href="#top">Top</a></p>
 
 ## user.proto
 
 
 
-<a name="user.CreateUserInput"></a>
+<a name="user-CreateUserInput"></a>
 
 ### CreateUserInput
 
@@ -467,7 +530,7 @@
 
 
 
-<a name="user.FindUsersPayload"></a>
+<a name="user-FindUsersPayload"></a>
 
 ### FindUsersPayload
 
@@ -475,15 +538,15 @@
 
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
-| edges | [UserEdge](#user.UserEdge) | repeated |  |
-| pageInfo | [commons.PageInfo](#commons.PageInfo) |  |  |
+| edges | [UserEdge](#user-UserEdge) | repeated |  |
+| pageInfo | [commons.PageInfo](#commons-PageInfo) |  |  |
 
 
 
 
 
 
-<a name="user.UpdateUserInput"></a>
+<a name="user-UpdateUserInput"></a>
 
 ### UpdateUserInput
 
@@ -492,14 +555,14 @@
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
 | id | [string](#string) |  |  |
-| data | [User](#user.User) |  |  |
+| data | [User](#user-User) |  |  |
 
 
 
 
 
 
-<a name="user.User"></a>
+<a name="user-User"></a>
 
 ### User
 
@@ -521,7 +584,7 @@
 
 
 
-<a name="user.UserEdge"></a>
+<a name="user-UserEdge"></a>
 
 ### UserEdge
 
@@ -529,7 +592,7 @@
 
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
-| node | [User](#user.User) |  |  |
+| node | [User](#user-User) |  |  |
 | cursor | [string](#string) |  |  |
 
 
@@ -543,20 +606,20 @@
  
 
 
-<a name="user.UserService"></a>
+<a name="user-UsersService"></a>
 
-### UserService
+### UsersService
 
 
 | Method Name | Request Type | Response Type | Description |
 | ----------- | ------------ | ------------- | ------------|
-| find | [.commons.Query](#commons.Query) | [FindUsersPayload](#user.FindUsersPayload) |  |
-| findById | [.commons.Id](#commons.Id) | [User](#user.User) |  |
-| findOne | [.commons.Query](#commons.Query) | [User](#user.User) |  |
-| count | [.commons.Query](#commons.Query) | [.commons.Count](#commons.Count) |  |
-| create | [CreateUserInput](#user.CreateUserInput) | [User](#user.User) |  |
-| update | [UpdateUserInput](#user.UpdateUserInput) | [User](#user.User) |  |
-| destroy | [.commons.Query](#commons.Query) | [.commons.Count](#commons.Count) |  |
+| findMany | [.commons.Query](#commons-Query) | [FindUsersPayload](#user-FindUsersPayload) |  |
+| findUnique | [.commons.Id](#commons-Id) | [User](#user-User) |  |
+| findFirst | [.commons.Query](#commons-Query) | [User](#user-User) |  |
+| count | [.commons.Query](#commons-Query) | [.commons.Count](#commons-Count) |  |
+| create | [CreateUserInput](#user-CreateUserInput) | [User](#user-User) |  |
+| update | [UpdateUserInput](#user-UpdateUserInput) | [User](#user-User) |  |
+| deleteMany | [.commons.Query](#commons-Query) | [.commons.Count](#commons-Count) |  |
 
  
 
@@ -564,21 +627,21 @@
 
 ## Scalar Value Types
 
-| .proto Type | Notes | C++ Type | Java Type | Python Type |
-| ----------- | ----- | -------- | --------- | ----------- |
-| <a name="double" /> double |  | double | double | float |
-| <a name="float" /> float |  | float | float | float |
-| <a name="int32" /> int32 | Uses variable-length encoding. Inefficient for encoding negative numbers – if your field is likely to have negative values, use sint32 instead. | int32 | int | int |
-| <a name="int64" /> int64 | Uses variable-length encoding. Inefficient for encoding negative numbers – if your field is likely to have negative values, use sint64 instead. | int64 | long | int/long |
-| <a name="uint32" /> uint32 | Uses variable-length encoding. | uint32 | int | int/long |
-| <a name="uint64" /> uint64 | Uses variable-length encoding. | uint64 | long | int/long |
-| <a name="sint32" /> sint32 | Uses variable-length encoding. Signed int value. These more efficiently encode negative numbers than regular int32s. | int32 | int | int |
-| <a name="sint64" /> sint64 | Uses variable-length encoding. Signed int value. These more efficiently encode negative numbers than regular int64s. | int64 | long | int/long |
-| <a name="fixed32" /> fixed32 | Always four bytes. More efficient than uint32 if values are often greater than 2^28. | uint32 | int | int |
-| <a name="fixed64" /> fixed64 | Always eight bytes. More efficient than uint64 if values are often greater than 2^56. | uint64 | long | int/long |
-| <a name="sfixed32" /> sfixed32 | Always four bytes. | int32 | int | int |
-| <a name="sfixed64" /> sfixed64 | Always eight bytes. | int64 | long | int/long |
-| <a name="bool" /> bool |  | bool | boolean | boolean |
-| <a name="string" /> string | A string must always contain UTF-8 encoded or 7-bit ASCII text. | string | String | str/unicode |
-| <a name="bytes" /> bytes | May contain any arbitrary sequence of bytes. | string | ByteString | str |
+| .proto Type | Notes | C++ | Java | Python | Go | C# | PHP | Ruby |
+| ----------- | ----- | --- | ---- | ------ | -- | -- | --- | ---- |
+| <a name="double" /> double |  | double | double | float | float64 | double | float | Float |
+| <a name="float" /> float |  | float | float | float | float32 | float | float | Float |
+| <a name="int32" /> int32 | Uses variable-length encoding. Inefficient for encoding negative numbers – if your field is likely to have negative values, use sint32 instead. | int32 | int | int | int32 | int | integer | Bignum or Fixnum (as required) |
+| <a name="int64" /> int64 | Uses variable-length encoding. Inefficient for encoding negative numbers – if your field is likely to have negative values, use sint64 instead. | int64 | long | int/long | int64 | long | integer/string | Bignum |
+| <a name="uint32" /> uint32 | Uses variable-length encoding. | uint32 | int | int/long | uint32 | uint | integer | Bignum or Fixnum (as required) |
+| <a name="uint64" /> uint64 | Uses variable-length encoding. | uint64 | long | int/long | uint64 | ulong | integer/string | Bignum or Fixnum (as required) |
+| <a name="sint32" /> sint32 | Uses variable-length encoding. Signed int value. These more efficiently encode negative numbers than regular int32s. | int32 | int | int | int32 | int | integer | Bignum or Fixnum (as required) |
+| <a name="sint64" /> sint64 | Uses variable-length encoding. Signed int value. These more efficiently encode negative numbers than regular int64s. | int64 | long | int/long | int64 | long | integer/string | Bignum |
+| <a name="fixed32" /> fixed32 | Always four bytes. More efficient than uint32 if values are often greater than 2^28. | uint32 | int | int | uint32 | uint | integer | Bignum or Fixnum (as required) |
+| <a name="fixed64" /> fixed64 | Always eight bytes. More efficient than uint64 if values are often greater than 2^56. | uint64 | long | int/long | uint64 | ulong | integer/string | Bignum |
+| <a name="sfixed32" /> sfixed32 | Always four bytes. | int32 | int | int | int32 | int | integer | Bignum or Fixnum (as required) |
+| <a name="sfixed64" /> sfixed64 | Always eight bytes. | int64 | long | int/long | int64 | long | integer/string | Bignum |
+| <a name="bool" /> bool |  | bool | boolean | boolean | bool | bool | boolean | TrueClass/FalseClass |
+| <a name="string" /> string | A string must always contain UTF-8 encoded or 7-bit ASCII text. | string | String | str/unicode | string | string | string | String (UTF-8) |
+| <a name="bytes" /> bytes | May contain any arbitrary sequence of bytes. | string | ByteString | str | []byte | ByteString | string | String (ASCII-8BIT) |
 

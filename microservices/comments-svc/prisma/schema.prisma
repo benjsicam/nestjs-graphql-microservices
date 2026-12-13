@@ -1,6 +1,5 @@
 // Prisma schema for the comments microservice.
-// Column names follow the snake_case layout created by the previous Sequelize models,
-// so an existing database can be baselined with `prisma migrate resolve --applied 0_init`.
+// Tables and columns are snake_case in PostgreSQL and camelCase in Prisma Client.
 
 generator client {
   provider             = "prisma-client"
@@ -28,7 +27,7 @@ model Comment {
   /// Optimistic-locking version, incremented on every update.
   version   Int      @default(0)
 
-  @@index([author], map: "comment_author")
-  @@index([post], map: "comment_post")
+  @@index([author])
+  @@index([post])
   @@map("comments")
 }

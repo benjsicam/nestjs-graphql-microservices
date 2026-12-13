@@ -5,7 +5,7 @@ type Post {
   body: String!
   published: Boolean!
   author: User!
-  comments(q: String, first: Int, last: Int, before: String, after: String, filterBy: JSONObject, orderBy: String): CommentsConnection
+  comments(q: String, first: Int, last: Int, before: String, after: String, where: CommentWhereInput, orderBy: [CommentOrderByInput!]): CommentsConnection
   createdAt: DateTime!
   updatedAt: DateTime!
   version: Int!
@@ -41,4 +41,29 @@ input UpdatePostInput {
   title: String
   body: String
   published: Boolean
+}
+
+input PostWhereInput {
+  AND: [PostWhereInput!]
+  OR: [PostWhereInput!]
+  NOT: [PostWhereInput!]
+  id: UuidFilter
+  title: StringFilter
+  body: StringFilter
+  published: BoolFilter
+  author: UuidFilter
+  createdAt: DateTimeFilter
+  updatedAt: DateTimeFilter
+  version: IntFilter
+}
+
+input PostOrderByInput {
+  id: SortOrder
+  title: SortOrder
+  body: SortOrder
+  published: SortOrder
+  author: SortOrder
+  createdAt: SortOrder
+  updatedAt: SortOrder
+  version: SortOrder
 }

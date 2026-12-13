@@ -1,4 +1,4 @@
-import { decodeCursor, encodeCursor, InvalidCursorError, paginate } from './cursor-pagination'
+import { DEFAULT_PAGE_SIZE, decodeCursor, encodeCursor, InvalidCursorError, paginate } from './cursor-pagination'
 
 type Row = { id: string; name?: string }
 
@@ -25,7 +25,7 @@ describe('cursor-pagination', () => {
     it('fetches the first page with an id tie-breaker', async () => {
       findMany.mockResolvedValue(rows('a', 'b', 'c'))
 
-      const result = await paginate({ findMany }, { where: { x: 1 }, orderBy: [{ name: 'desc' }], limit: 2 })
+      const result = await paginate({ findMany }, { where: { x: 1 }, orderBy: [{ name: 'desc' }], take: 2 })
 
       expect(findMany).toHaveBeenCalledWith({ where: { x: 1 }, select: undefined, orderBy: [{ name: 'desc' }, { id: 'asc' }], take: 3 })
       expect(result.edges.map(({ node }) => node.id)).toEqual(['a', 'b'])
@@ -35,16 +35,24 @@ describe('cursor-pagination', () => {
     it('does not add a second id ordering and always selects the id', async () => {
       findMany.mockResolvedValue(rows('a'))
 
-      const result = await paginate({ findMany }, { select: { name: true }, orderBy: [{ id: 'desc' }], limit: 2 })
+      const result = await paginate({ findMany }, { select: { name: true }, orderBy: [{ id: 'desc' }], take: 2 })
 
       expect(findMany).toHaveBeenCalledWith({ where: undefined, select: { name: true, id: true }, orderBy: [{ id: 'desc' }], take: 3 })
       expect(result.pageInfo.hasNextPage).toBe(false)
     })
 
+    it.each([undefined, 0])('fetches a default-sized page when take is %p', async (take) => {
+      findMany.mockResolvedValue([])
+
+      await paginate({ findMany }, { take })
+
+      expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ take: DEFAULT_PAGE_SIZE + 1 }))
+    })
+
     it('pages forward from a cursor', async () => {
       findMany.mockResolvedValue(rows('c', 'd'))
 
-      const result = await paginate({ findMany }, { limit: 2, after: encodeCursor('b') })
+      const result = await paginate({ findMany }, { take: 2, after: encodeCursor('b') })
 
       expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ cursor: { id: 'b' }, skip: 1, take: 3, orderBy: [{ id: 'asc' }] }))
       expect(result.edges.map(({ node }) => node.id)).toEqual(['c', 'd'])
@@ -55,7 +63,7 @@ describe('cursor-pagination', () => {
     it('pages backward from a cursor', async () => {
       findMany.mockResolvedValue(rows('a', 'b', 'c'))
 
-      const result = await paginate({ findMany }, { limit: 2, before: encodeCursor('d') })
+      const result = await paginate({ findMany }, { take: 2, before: encodeCursor('d') })
 
       expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ cursor: { id: 'd' }, skip: 1, take: -3 }))
       expect(result.edges.map(({ node }) => node.id)).toEqual(['b', 'c'])
@@ -66,7 +74,7 @@ describe('cursor-pagination', () => {
     it('reports no previous page at the start when paging backward', async () => {
       findMany.mockResolvedValue(rows('a'))
 
-      const result = await paginate({ findMany }, { limit: 2, before: encodeCursor('b') })
+      const result = await paginate({ findMany }, { take: 2, before: encodeCursor('b') })
 
       expect(result.edges.map(({ node }) => node.id)).toEqual(['a'])
       expect(result.pageInfo.hasPreviousPage).toBe(false)
@@ -75,7 +83,7 @@ describe('cursor-pagination', () => {
     it('returns empty cursors for an empty page', async () => {
       findMany.mockResolvedValue([])
 
-      const result = await paginate({ findMany }, { limit: 2 })
+      const result = await paginate({ findMany }, { take: 2 })
 
       expect(result).toEqual({ edges: [], pageInfo: { startCursor: '', endCursor: '', hasNextPage: false, hasPreviousPage: false } })
     })

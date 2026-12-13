@@ -11,11 +11,11 @@ interface IUpdateCommentInput {
 }
 
 export interface ICommentsService {
-  find(query: IQuery, metadata?: Metadata): Observable<CommentsConnection>
-  findById(id: IId, metadata?: Metadata): Observable<Comment>
-  findOne(query: IQuery, metadata?: Metadata): Observable<Comment>
+  findMany(query: IQuery, metadata?: Metadata): Observable<CommentsConnection>
+  findUnique(id: IId, metadata?: Metadata): Observable<Comment>
+  findFirst(query: IQuery, metadata?: Metadata): Observable<Comment>
   count(query: IQuery, metadata?: Metadata): Observable<ICount>
   create(input: CommentDto, metadata?: Metadata): Observable<Comment>
   update(input: IUpdateCommentInput, metadata?: Metadata): Observable<Comment>
-  destroy(query: IQuery, metadata?: Metadata): Observable<ICount>
+  deleteMany(query: IQuery, metadata?: Metadata): Observable<ICount>
 }

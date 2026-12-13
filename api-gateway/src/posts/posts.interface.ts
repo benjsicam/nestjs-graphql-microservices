@@ -11,11 +11,11 @@ interface UpdatePostInput {
 }
 
 export interface IPostsService {
-  find(query: IQuery, metadata?: Metadata): Observable<PostsConnection>
-  findById(id: IId, metadata?: Metadata): Observable<Post>
-  findOne(query: IQuery, metadata?: Metadata): Observable<Post>
+  findMany(query: IQuery, metadata?: Metadata): Observable<PostsConnection>
+  findUnique(id: IId, metadata?: Metadata): Observable<Post>
+  findFirst(query: IQuery, metadata?: Metadata): Observable<Post>
   count(query: IQuery, metadata?: Metadata): Observable<ICount>
   create(input: PostDto, metadata?: Metadata): Observable<Post>
   update(input: UpdatePostInput, metadata?: Metadata): Observable<Post>
-  destroy(query: IQuery, metadata?: Metadata): Observable<ICount>
+  deleteMany(query: IQuery, metadata?: Metadata): Observable<ICount>
 }

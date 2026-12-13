@@ -13,8 +13,8 @@ CREATE TABLE "users" (
 );
 
 -- CreateIndex
-CREATE INDEX "user_name" ON "users"("name");
+CREATE INDEX "users_name_idx" ON "users"("name");
 
 -- CreateIndex
-CREATE INDEX "user_email" ON "users"("email");
+CREATE INDEX "users_email_idx" ON "users"("email");
 

@@ -39,7 +39,7 @@ export class JwtRefreshStrategy extends PassportStrategy(Strategy, 'jwt-refresh'
 
   async validate(payload: any): Promise<User> {
     return lastValueFrom(
-      this.usersService.findById({
+      this.usersService.findUnique({
         id: payload.sub
       })
     )

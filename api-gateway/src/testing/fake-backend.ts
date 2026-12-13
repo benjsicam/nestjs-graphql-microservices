@@ -3,19 +3,24 @@ import { Observable, of, throwError } from 'rxjs'
 
 /**
  * In-memory stand-ins for the gRPC microservices, used by the gateway's end-to-end tests.
- * They understand just enough of the query format (plain equality and _iLike) to exercise the resolvers.
+ * They understand just enough of Prisma's where input (equality, `equals`, `contains` and `AND`) to exercise the resolvers.
  */
 
 type Row = Record<string, any>
 
-const matches = (row: Row, where: Row = {}): boolean =>
-  Object.entries(where).every(([key, condition]) => {
-    if (condition !== null && typeof condition === 'object' && '_iLike' in condition) {
-      return String(row[key] ?? '').toLowerCase() === String(condition._iLike).toLowerCase()
-    }
+const fieldMatches = (value: unknown, filter: unknown): boolean => {
+  if (filter === null || typeof filter !== 'object') return value === filter
 
-    return row[key] === condition
-  })
+  const { equals, contains, mode } = filter as Row
+  const normalize = (text: unknown): string => (mode === 'insensitive' ? String(text ?? '').toLowerCase() : String(text ?? ''))
+
+  if (contains !== undefined) return normalize(value).includes(normalize(contains))
+
+  return value === equals
+}
+
+const matches = (row: Row, where: Row = {}): boolean =>
+  Object.entries(where).every(([key, condition]) => (key === 'AND' ? condition.every((clause: Row) => matches(row, clause)) : fieldMatches(row[key], condition)))
 
 const parse = (where?: string): Row => (where ? JSON.parse(where) : {})
 
@@ -28,11 +33,11 @@ export class FakeService {
     this.calls.push({ method, args })
   }
 
-  find(query: Row = {}): Observable<Row> {
-    this.record('find', [query])
+  findMany(query: Row = {}): Observable<Row> {
+    this.record('findMany', [query])
 
     const rows = this.rows.filter((row) => matches(row, parse(query.where)))
-    const edges = rows.slice(0, query.limit || rows.length).map((node) => ({ node, cursor: node.id }))
+    const edges = rows.slice(0, query.take || rows.length).map((node) => ({ node, cursor: node.id }))
 
     return of({
       edges,
@@ -45,16 +50,16 @@ export class FakeService {
     })
   }
 
-  findById({ id }: { id: string }): Observable<Row> {
-    this.record('findById', [{ id }])
+  findUnique({ id }: { id: string }): Observable<Row> {
+    this.record('findUnique', [{ id }])
 
     const row = this.rows.find((candidate) => candidate.id === id)
 
     return row ? of(row) : throwError(() => new Error('Record not found.'))
   }
 
-  findOne(query: Row = {}): Observable<Row> {
-    this.record('findOne', [query])
+  findFirst(query: Row = {}): Observable<Row> {
+    this.record('findFirst', [query])
 
     const row = this.rows.find((candidate) => matches(candidate, parse(query.where)))
 
@@ -94,8 +99,8 @@ export class FakeService {
     return of(row)
   }
 
-  destroy(query: Row = {}): Observable<{ count: number }> {
-    this.record('destroy', [query])
+  deleteMany(query: Row = {}): Observable<{ count: number }> {
+    this.record('deleteMany', [query])
 
     const where = parse(query.where)
     const doomed = this.rows.filter((row) => matches(row, where))

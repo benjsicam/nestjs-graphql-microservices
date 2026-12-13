@@ -47,7 +47,26 @@ This architecture implements the following Microservice Design Patterns:
 
 [PostgreSQL](https://www.postgresql.org/) 19 is used as the database and [Prisma ORM](https://www.prisma.io/orm) 7 is used as the Object-Relational Mapper (ORM). Each database-backed microservice (users, posts, comments) owns its own database and keeps its schema in `prisma/schema.prisma`, with migrations under `prisma/migrations`. [Redis](https://redis.io/) 8 backs GraphQL subscriptions.
 
-The gateway still sends filters in the operator format the services always used (for example `{ "name": { "_iLike": "jane" } }`); each service translates it into a Prisma query. The supported operators are `_and`, `_or`, `_not`, `_eq`, `_ne`, `_is`, `_gt`, `_gte`, `_lt`, `_lte`, `_in`, `_notIn`, `_between`, `_notBetween`, `_like`, `_iLike`, `_notLike`, `_notILike`, `_startsWith`, `_endsWith` and `_substring`. Anything else is rejected with `INVALID_ARGUMENT`.
+#### Filtering and sorting
+
+List fields (`users`, `posts`, `myPosts`, `comments`, and the `posts` and `comments` of a user or post) and the `*Count` queries take a `where` argument, and list fields also take `orderBy`. Both mirror Prisma Client's inputs, so the gateway passes them to the microservices unchanged, as JSON in the `commons.Query` gRPC message:
+
+```graphql
+{
+  users(
+    where: { OR: [{ name: { contains: "jane", mode: insensitive } }, { age: { gte: 30 } }] }
+    orderBy: [{ createdAt: desc }]
+    first: 10
+  ) {
+    edges { node { id name } }
+    pageInfo { endCursor hasNextPage }
+  }
+}
+```
+
+Each model has its own `*WhereInput` (`AND`, `OR`, `NOT` and a filter per field: `StringFilter`, `UuidFilter`, `IntFilter`, `BoolFilter` or `DateTimeFilter`) and `*OrderByInput`. The `q` argument is shorthand for a case-insensitive `contains` on the model's main text field (`name`, `title` or `text`). Scoping that the gateway adds, such as the author in `myPosts`, is combined with the client's `where` using `AND`. Pagination is Relay-style (`first`/`after`, `last`/`before`) on top of Prisma's cursor pagination.
+
+The microservices expose Prisma-style RPCs (`findMany`, `findUnique`, `findFirst`, `count`, `create`, `update`, `deleteMany`). Prisma Client validates every `where` and `orderBy`; invalid ones are answered with `INVALID_ARGUMENT`.
 
 #### Migrations
 
@@ -73,16 +92,6 @@ The services use two addresses:
 Migrations bypass the pooler because Prisma Migrate holds a session-level advisory lock and needs one server session for the whole run. Without `DB_DIRECT_HOST`, migrations use `DB_HOST`, which is right when there is no pooler.
 
 The pooled URL needs no `pgbouncer=true`: that flag was for Prisma's old query engine and PgBouncer before 1.21. Prisma 7's `pg` driver adapter sends unnamed statements and qualifies the schema in each query, which transaction pooling handles as-is; PgBouncer also has `max_prepared_statements` set. If the flag is present, the services drop it.
-
-#### Upgrading a database created by the Sequelize version
-
-The first migration (`0_init`) creates the same tables, columns and indexes that Sequelize created, so an existing database only needs to be marked as migrated once, from each service's folder:
-
-```bash
-npx prisma migrate resolve --applied 0_init
-```
-
-PostgreSQL 12 data files can't be opened by PostgreSQL 19. Move existing data with `pg_dump`/`pg_restore` or `pg_upgrade` before switching images. The 19 image also keeps its data under `/var/lib/postgresql` (the compose volumes now mount that path), so old compose volumes won't be picked up.
 
 ## Health Checks
 

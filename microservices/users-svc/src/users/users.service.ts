@@ -4,10 +4,11 @@ import { Injectable } from '@nestjs/common'
 import { Prisma } from '../generated/prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 import { IUsersService } from './users.interface'
-import { IFindAndPaginateOptions, IFindAndPaginateResult, IFindOptions } from '../commons/find-and-paginate.interface'
+import { IConnection } from '../commons/cursor-pagination.interface'
+import { IFindFirstArgs, IFindManyArgs, IWhereArgs } from '../commons/query-args.interface'
 import { paginate } from '../commons/cursor-pagination'
-import { toPrismaOrderBy, toPrismaSelect, toPrismaWhere } from '../commons/prisma-query'
-import { notFound, requireWhere } from '../commons/rpc-errors'
+import { requireWhere } from '../commons/query-args'
+import { notFound } from '../commons/rpc-errors'
 import { serialize } from '../commons/serialize'
 
 import { UserDto } from './user.dto'
@@ -25,57 +26,45 @@ export class UsersService implements IUsersService {
     logger.setContext(UsersService.name)
   }
 
-  async find(query: IFindAndPaginateOptions = {}): Promise<IFindAndPaginateResult<UserDto>> {
-    this.logger.info('UsersService#findAll.call %o', query)
+  async findMany(args: IFindManyArgs<Prisma.UserWhereInput> = {}): Promise<IConnection<UserDto>> {
+    this.logger.info('UsersService#findMany.call %o', args)
 
-    const { edges, pageInfo } = await paginate(this.prisma.user, {
-      where: toPrismaWhere(query.where),
-      select: toPrismaSelect(query.attributes),
-      orderBy: toPrismaOrderBy(query.order),
-      limit: query.limit,
-      before: query.before,
-      after: query.after
-    })
+    const { edges, pageInfo } = await paginate(this.prisma.user, args)
 
-    const result: IFindAndPaginateResult<UserDto> = {
+    const result: IConnection<UserDto> = {
       pageInfo,
       edges: edges.map(({ node, cursor }) => ({ node: serialize(node), cursor }))
     }
 
-    this.logger.info('UsersService#findAll.result %o', result)
+    this.logger.info('UsersService#findMany.result %o', result)
 
     return result
   }
 
-  async findById(id: string): Promise<UserDto | null> {
-    this.logger.info('UsersService#findById.call %o', id)
+  async findUnique(id: string): Promise<UserDto | null> {
+    this.logger.info('UsersService#findUnique.call %o', id)
 
     const result = serialize(await this.prisma.user.findUnique({ where: { id } }))
 
-    this.logger.info('UsersService#findById.result %o', result)
+    this.logger.info('UsersService#findUnique.result %o', result)
 
     return result
   }
 
-  async findOne(query: IFindOptions = {}): Promise<UserDto | null> {
-    this.logger.info('UsersService#findOne.call %o', query)
+  async findFirst({ where, select }: IFindFirstArgs<Prisma.UserWhereInput> = {}): Promise<UserDto | null> {
+    this.logger.info('UsersService#findFirst.call %o', { where, select })
 
-    const result = serialize(
-      await this.prisma.user.findFirst({
-        where: toPrismaWhere(query.where),
-        select: toPrismaSelect(query.attributes)
-      })
-    )
+    const result = serialize(await this.prisma.user.findFirst({ where, select }))
 
-    this.logger.info('UsersService#findOne.result %o', result)
+    this.logger.info('UsersService#findFirst.result %o', result)
 
     return result
   }
 
-  async count(query: IFindOptions = {}): Promise<number> {
-    this.logger.info('UsersService#count.call %o', query)
+  async count({ where }: IWhereArgs<Prisma.UserWhereInput> = {}): Promise<number> {
+    this.logger.info('UsersService#count.call %o', where)
 
-    const result: number = await this.prisma.user.count({ where: toPrismaWhere(query.where) })
+    const result: number = await this.prisma.user.count({ where })
 
     this.logger.info('UsersService#count.result %o', result)
 
@@ -111,12 +100,12 @@ export class UsersService implements IUsersService {
     return result
   }
 
-  async destroy(query: IFindOptions = {}): Promise<number> {
-    this.logger.info('UsersService#destroy.call %o', query)
+  async deleteMany({ where }: IWhereArgs<Prisma.UserWhereInput>): Promise<number> {
+    this.logger.info('UsersService#deleteMany.call %o', where)
 
-    const { count } = await this.prisma.user.deleteMany({ where: toPrismaWhere(requireWhere(query.where)) })
+    const { count } = await this.prisma.user.deleteMany({ where: requireWhere(where) })
 
-    this.logger.info('UsersService#destroy.result %o', count)
+    this.logger.info('UsersService#deleteMany.result %o', count)
 
     return count
   }

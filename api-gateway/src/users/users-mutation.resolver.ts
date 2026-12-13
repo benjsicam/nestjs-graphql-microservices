@@ -101,7 +101,7 @@ export class UsersMutationResolver implements OnModuleInit {
   @UseGuards(GqlAuthGuard)
   async deleteAccount(@CurrentUser() user: User): Promise<DeleteAccountPayload> {
     return lastValueFrom(
-      this.usersService.destroy({
+      this.usersService.deleteMany({
         where: JSON.stringify({
           id: user.id
         })

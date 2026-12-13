@@ -1,12 +1,14 @@
+import { Prisma } from '../generated/prisma/client'
+import { IConnection } from '../commons/cursor-pagination.interface'
+import { IFindFirstArgs, IFindManyArgs, IWhereArgs } from '../commons/query-args.interface'
 import { UserDto } from './user.dto'
-import { IFindAndPaginateOptions, IFindAndPaginateResult, IFindOptions } from '../commons/find-and-paginate.interface'
 
 export interface IUsersService {
-  find(query?: IFindAndPaginateOptions): Promise<IFindAndPaginateResult<UserDto>>
-  findById(id: string): Promise<UserDto | null>
-  findOne(query?: IFindOptions): Promise<UserDto | null>
-  count(query?: IFindOptions): Promise<number>
+  findMany(args?: IFindManyArgs<Prisma.UserWhereInput>): Promise<IConnection<UserDto>>
+  findUnique(id: string): Promise<UserDto | null>
+  findFirst(args?: IFindFirstArgs<Prisma.UserWhereInput>): Promise<UserDto | null>
+  count(args?: IWhereArgs<Prisma.UserWhereInput>): Promise<number>
   create(user: UserDto): Promise<UserDto>
   update(id: string, user: UserDto): Promise<UserDto>
-  destroy(query?: IFindOptions): Promise<number>
+  deleteMany(args: IWhereArgs<Prisma.UserWhereInput>): Promise<number>
 }

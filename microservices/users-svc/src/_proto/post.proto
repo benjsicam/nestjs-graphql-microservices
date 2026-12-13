@@ -38,11 +38,11 @@ message FindPostsPayload {
 }
 
 service PostsService {
-  rpc find (commons.Query) returns (FindPostsPayload) {}
-  rpc findById (commons.Id) returns (Post) {}
-  rpc findOne (commons.Query) returns (Post) {}
+  rpc findMany (commons.Query) returns (FindPostsPayload) {}
+  rpc findUnique (commons.Id) returns (Post) {}
+  rpc findFirst (commons.Query) returns (Post) {}
   rpc count (commons.Query) returns (commons.Count) {}
   rpc create (CreatePostInput) returns (Post) {}
   rpc update (UpdatePostInput) returns (Post) {}
-  rpc destroy (commons.Query) returns (commons.Count) {}
+  rpc deleteMany (commons.Query) returns (commons.Count) {}
 }

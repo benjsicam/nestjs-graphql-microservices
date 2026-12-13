@@ -1,17 +1,17 @@
 type Query {
   # Comments Query
-  comments(q: String, first: Int, last: Int, before: String, after: String, filterBy: JSONObject, orderBy: String): CommentsConnection
-  commentCount(q: String, filterBy: JSONObject): Int!
+  comments(q: String, first: Int, last: Int, before: String, after: String, where: CommentWhereInput, orderBy: [CommentOrderByInput!]): CommentsConnection
+  commentCount(q: String, where: CommentWhereInput): Int!
 
   # Posts Query
   post(id: ID!): Post!
-  posts(q: String, first: Int, last: Int, before: String, after: String, filterBy: JSONObject, orderBy: String): PostsConnection
-  postCount(q: String, filterBy: JSONObject): Int!
-  myPosts(q: String, first: Int, last: Int, before: String, after: String, filterBy: JSONObject, orderBy: String): PostsConnection
+  posts(q: String, first: Int, last: Int, before: String, after: String, where: PostWhereInput, orderBy: [PostOrderByInput!]): PostsConnection
+  postCount(q: String, where: PostWhereInput): Int!
+  myPosts(q: String, first: Int, last: Int, before: String, after: String, where: PostWhereInput, orderBy: [PostOrderByInput!]): PostsConnection
 
   # Users Query
   user(id: ID!): User!
-  users(q: String, first: Int, last: Int, before: String, after: String, filterBy: JSONObject, orderBy: String): UsersConnection
-  userCount(q: String, filterBy: JSONObject): Int!
+  users(q: String, first: Int, last: Int, before: String, after: String, where: UserWhereInput, orderBy: [UserOrderByInput!]): UsersConnection
+  userCount(q: String, where: UserWhereInput): Int!
   me: User!
 }

@@ -3,11 +3,11 @@ import { Controller, Inject } from '@nestjs/common'
 import { GrpcMethod } from '@nestjs/microservices'
 import { isEmpty } from 'lodash'
 
-import { ICount, IQuery } from '../commons/commons.interface'
+import { ICount, Iid, IQuery } from '../commons/commons.interface'
 import { IUsersService } from './users.interface'
-import { IFindPayload } from '../commons/cursor-pagination.interface'
+import { IConnection } from '../commons/cursor-pagination.interface'
 import { notFound } from '../commons/rpc-errors'
-import { parseWhere } from '../commons/query-parser'
+import { toOrderBy, toSelect, toWhere } from '../commons/query-args'
 
 import { UserDto } from './user.dto'
 
@@ -20,47 +20,47 @@ export class UsersController {
     logger.setContext(UsersController.name)
   }
 
-  @GrpcMethod('UsersService', 'find')
-  async find(query: IQuery): Promise<IFindPayload<UserDto>> {
-    this.logger.info('UsersController#findAll.call %o', query)
+  @GrpcMethod('UsersService', 'findMany')
+  async findMany(query: IQuery): Promise<IConnection<UserDto>> {
+    this.logger.info('UsersController#findMany.call %o', query)
 
-    const result: IFindPayload<UserDto> = await this.service.find({
-      attributes: !isEmpty(query.select) ? ['id'].concat(query.select) : undefined,
-      where: parseWhere(query.where),
-      order: !isEmpty(query.orderBy) ? [query.orderBy] : undefined,
-      limit: query.limit > 0 ? query.limit : 25,
-      before: !isEmpty(query.before) ? query.before : undefined,
-      after: !isEmpty(query.after) ? query.after : undefined
+    const result = await this.service.findMany({
+      select: toSelect(query.select),
+      where: toWhere(query.where),
+      orderBy: toOrderBy(query.orderBy),
+      take: query.take,
+      before: query.before || undefined,
+      after: query.after || undefined
     })
 
-    this.logger.info('UsersController#findAll.result %o', result)
+    this.logger.info('UsersController#findMany.result %o', result)
 
     return result
   }
 
-  @GrpcMethod('UsersService', 'findById')
-  async findById({ id }: { id: string }): Promise<UserDto> {
-    this.logger.info('UsersController#findById.call %o', id)
+  @GrpcMethod('UsersService', 'findUnique')
+  async findUnique({ id }: Iid): Promise<UserDto> {
+    this.logger.info('UsersController#findUnique.call %o', id)
 
-    const result = await this.service.findById(id)
+    const result = await this.service.findUnique(id)
 
-    this.logger.info('UsersController#findById.result %o', result)
+    this.logger.info('UsersController#findUnique.result %o', result)
 
     if (isEmpty(result)) throw notFound()
 
     return result
   }
 
-  @GrpcMethod('UsersService', 'findOne')
-  async findOne(query: IQuery): Promise<UserDto> {
-    this.logger.info('UsersController#findOne.call %o', query)
+  @GrpcMethod('UsersService', 'findFirst')
+  async findFirst(query: IQuery): Promise<UserDto> {
+    this.logger.info('UsersController#findFirst.call %o', query)
 
-    const result = await this.service.findOne({
-      attributes: !isEmpty(query.select) ? query.select : undefined,
-      where: parseWhere(query.where)
+    const result = await this.service.findFirst({
+      select: toSelect(query.select),
+      where: toWhere(query.where)
     })
 
-    this.logger.info('UsersController#findOne.result %o', result)
+    this.logger.info('UsersController#findFirst.result %o', result)
 
     if (isEmpty(result)) throw notFound()
 
@@ -71,7 +71,7 @@ export class UsersController {
   async count(query: IQuery): Promise<ICount> {
     this.logger.info('UsersController#count.call %o', query)
 
-    const count: number = await this.service.count({ where: parseWhere(query.where) })
+    const count: number = await this.service.count({ where: toWhere(query.where) })
 
     this.logger.info('UsersController#count.result %o', count)
 
@@ -100,13 +100,13 @@ export class UsersController {
     return result
   }
 
-  @GrpcMethod('UsersService', 'destroy')
-  async destroy(query: IQuery): Promise<ICount> {
-    this.logger.info('UsersController#destroy.call %o', query)
+  @GrpcMethod('UsersService', 'deleteMany')
+  async deleteMany(query: IQuery): Promise<ICount> {
+    this.logger.info('UsersController#deleteMany.call %o', query)
 
-    const count: number = await this.service.destroy({ where: parseWhere(query.where) })
+    const count: number = await this.service.deleteMany({ where: toWhere(query.where) })
 
-    this.logger.info('UsersController#destroy.result %o', count)
+    this.logger.info('UsersController#deleteMany.result %o', count)
 
     return { count }
   }

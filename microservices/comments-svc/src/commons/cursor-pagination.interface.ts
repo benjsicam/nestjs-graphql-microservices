@@ -10,7 +10,7 @@ export interface IPageInfo {
   hasPreviousPage: boolean
 }
 
-export interface IFindPayload<T> {
+export interface IConnection<T> {
   edges: IEdge<T>[]
   pageInfo: IPageInfo
 }

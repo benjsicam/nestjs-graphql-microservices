@@ -37,12 +37,12 @@ describe('CommentsService', () => {
     service = new CommentsService({ comment: delegate } as unknown as PrismaService, logger)
   })
 
-  describe('find', () => {
-    it('translates the query and serializes the page', async () => {
+  describe('findMany', () => {
+    it('pages through the records and serializes them', async () => {
       const record = makeRecord()
       delegate.findMany.mockResolvedValue([record])
 
-      const result = await service.find({ attributes: ['id', 'text'], where: { text: { _iLike: '%a%' } }, order: [['createdAt', 'DESC']], limit: 10 })
+      const result = await service.findMany({ select: { id: true, text: true }, where: { text: { contains: 'a', mode: 'insensitive' } }, orderBy: [{ createdAt: 'desc' }], take: 10 })
 
       expect(delegate.findMany).toHaveBeenCalledWith({
         where: { text: { contains: 'a', mode: 'insensitive' } },
@@ -57,32 +57,32 @@ describe('CommentsService', () => {
     it('works without a query', async () => {
       delegate.findMany.mockResolvedValue([])
 
-      await expect(service.find()).resolves.toEqual(expect.objectContaining({ edges: [] }))
+      await expect(service.findMany()).resolves.toEqual(expect.objectContaining({ edges: [] }))
     })
   })
 
-  describe('findById', () => {
+  describe('findUnique', () => {
     it('finds the record by id', async () => {
       const record = makeRecord()
       delegate.findUnique.mockResolvedValue(record)
 
-      await expect(service.findById(record.id)).resolves.toEqual(expect.objectContaining({ id: record.id, createdAt: '2026-01-01T00:00:00.000Z' }))
+      await expect(service.findUnique(record.id)).resolves.toEqual(expect.objectContaining({ id: record.id, createdAt: '2026-01-01T00:00:00.000Z' }))
       expect(delegate.findUnique).toHaveBeenCalledWith({ where: { id: record.id } })
     })
 
     it('returns null when missing', async () => {
       delegate.findUnique.mockResolvedValue(null)
 
-      await expect(service.findById(faker.string.uuid())).resolves.toBeNull()
+      await expect(service.findUnique(faker.string.uuid())).resolves.toBeNull()
     })
   })
 
-  describe('findOne', () => {
-    it('translates where and select', async () => {
+  describe('findFirst', () => {
+    it('passes where and select to Prisma', async () => {
       const record = makeRecord()
       delegate.findFirst.mockResolvedValue(record)
 
-      await service.findOne({ attributes: ['post'], where: { post: record.post } })
+      await service.findFirst({ select: { post: true }, where: { post: record.post } })
 
       expect(delegate.findFirst).toHaveBeenCalledWith({ where: { post: record.post }, select: { post: true } })
     })
@@ -90,7 +90,7 @@ describe('CommentsService', () => {
     it('works without a query', async () => {
       delegate.findFirst.mockResolvedValue(null)
 
-      await expect(service.findOne()).resolves.toBeNull()
+      await expect(service.findFirst()).resolves.toBeNull()
       expect(delegate.findFirst).toHaveBeenCalledWith({ where: undefined, select: undefined })
     })
   })
@@ -99,7 +99,7 @@ describe('CommentsService', () => {
     it('counts matching records', async () => {
       delegate.count.mockResolvedValue(3)
 
-      await expect(service.count({ where: { version: { _gt: 20 } } })).resolves.toBe(3)
+      await expect(service.count({ where: { version: { gt: 20 } } })).resolves.toBe(3)
       expect(delegate.count).toHaveBeenCalledWith({ where: { version: { gt: 20 } } })
     })
 
@@ -139,16 +139,16 @@ describe('CommentsService', () => {
     })
   })
 
-  describe('destroy', () => {
+  describe('deleteMany', () => {
     it('deletes matching records', async () => {
       delegate.deleteMany.mockResolvedValue({ count: 2 })
 
-      await expect(service.destroy({ where: { id: 'a' } })).resolves.toBe(2)
+      await expect(service.deleteMany({ where: { id: 'a' } })).resolves.toBe(2)
       expect(delegate.deleteMany).toHaveBeenCalledWith({ where: { id: 'a' } })
     })
 
     it('refuses to delete everything', async () => {
-      await expect(service.destroy()).rejects.toThrow('A where clause is required.')
+      await expect(service.deleteMany({})).rejects.toThrow('A where argument is required.')
       expect(delegate.deleteMany).not.toHaveBeenCalled()
     })
   })

@@ -1,5 +1,7 @@
-import { OrderBy } from './prisma-query'
-import { IEdge, IPageInfo } from './cursor-pagination.interface'
+import { OrderBy } from './query-args.interface'
+import { IConnection, IEdge } from './cursor-pagination.interface'
+
+export const DEFAULT_PAGE_SIZE = 25
 
 /**
  * The subset of a Prisma model delegate that cursor pagination needs.
@@ -12,14 +14,9 @@ export interface IPaginateArgs {
   where?: Record<string, any>
   select?: Record<string, true>
   orderBy?: OrderBy[]
-  limit: number
+  take?: number
   before?: string
   after?: string
-}
-
-export interface IPaginateResult<T> {
-  edges: IEdge<T>[]
-  pageInfo: IPageInfo
 }
 
 export class InvalidCursorError extends Error {
@@ -51,9 +48,11 @@ export function decodeCursor(cursor: string): string {
  * Results are always ordered by the requested fields and then by `id`, so the
  * order is stable and the cursor (the record id) is unique. One extra record
  * is fetched to tell whether another page exists in the direction of travel.
+ * `take` defaults to DEFAULT_PAGE_SIZE.
  */
-export async function paginate<T extends { id: string }>(delegate: IPaginationDelegate<T>, args: IPaginateArgs): Promise<IPaginateResult<T>> {
-  const { where, limit, before, after } = args
+export async function paginate<T extends { id: string }>(delegate: IPaginationDelegate<T>, args: IPaginateArgs): Promise<IConnection<T>> {
+  const { where, before, after } = args
+  const take = args.take > 0 ? args.take : DEFAULT_PAGE_SIZE
   const orderBy: OrderBy[] = [...(args.orderBy || [])]
 
   if (!orderBy.some((order) => 'id' in order)) orderBy.push({ id: 'asc' })
@@ -66,19 +65,19 @@ export async function paginate<T extends { id: string }>(delegate: IPaginationDe
   let hasPreviousPage = false
 
   if (after) {
-    records = await delegate.findMany({ ...query, cursor: { id: decodeCursor(after) }, skip: 1, take: limit + 1 })
+    records = await delegate.findMany({ ...query, cursor: { id: decodeCursor(after) }, skip: 1, take: take + 1 })
     hasPreviousPage = true
-    hasNextPage = records.length > limit
-    records = records.slice(0, limit)
+    hasNextPage = records.length > take
+    records = records.slice(0, take)
   } else if (before) {
-    records = await delegate.findMany({ ...query, cursor: { id: decodeCursor(before) }, skip: 1, take: -(limit + 1) })
+    records = await delegate.findMany({ ...query, cursor: { id: decodeCursor(before) }, skip: 1, take: -(take + 1) })
     hasNextPage = true
-    hasPreviousPage = records.length > limit
-    records = records.slice(Math.max(records.length - limit, 0))
+    hasPreviousPage = records.length > take
+    records = records.slice(Math.max(records.length - take, 0))
   } else {
-    records = await delegate.findMany({ ...query, take: limit + 1 })
-    hasNextPage = records.length > limit
-    records = records.slice(0, limit)
+    records = await delegate.findMany({ ...query, take: take + 1 })
+    hasNextPage = records.length > take
+    records = records.slice(0, take)
   }
 
   const edges: IEdge<T>[] = records.map((node) => ({ node, cursor: encodeCursor(node.id) }))

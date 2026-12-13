@@ -1,11 +1,10 @@
 import { AddressInfo } from 'net'
 
-import { INestApplication } from '@nestjs/common'
-import { NestExpressApplication } from '@nestjs/platform-express'
+import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify'
 import { Test } from '@nestjs/testing'
 import { PubSub } from 'graphql-subscriptions'
 import { createClient, Client } from 'graphql-ws'
-import cookieParser from 'cookie-parser'
+import { fastifyCookie } from '@fastify/cookie'
 import WebSocket from 'ws'
 import { of, throwError } from 'rxjs'
 
@@ -14,7 +13,7 @@ import { HEALTH_CLIENTS } from './health/health.controller'
 import { FakeService, fakeClient } from './testing/fake-backend'
 
 describe('API gateway (end to end)', () => {
-  let app: INestApplication
+  let app: NestFastifyApplication
   let url: string
   let users: FakeService
   let posts: FakeService
@@ -74,9 +73,10 @@ describe('API gateway (end to end)', () => {
       .useValue({ users: fakeClient({ check: health.users }), posts: fakeClient({ check: health.posts }) })
       .compile()
 
-    app = moduleRef.createNestApplication<NestExpressApplication>({ logger: false })
-    app.use(cookieParser())
-    await app.listen(0)
+    app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter(), { logger: false })
+    app.enableCors({ origin: '*', methods: 'GET,HEAD,PUT,PATCH,POST,DELETE', credentials: true })
+    await app.register(fastifyCookie)
+    await app.listen(0, '127.0.0.1')
 
     url = `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}/`
   })
@@ -125,6 +125,9 @@ describe('API gateway (end to end)', () => {
       const { user, cookie, cookies } = await signupAndLogin()
 
       expect(cookies.map((value) => value.split('=')[0])).toEqual(['access-token', 'refresh-token'])
+      // Same Set-Cookie attributes, in the same order, as Express's res.cookie() produced
+      expect(cookies[0]).toMatch(/^access-token=[\w.-]+; Max-Age=1800; Path=\/; Expires=[^;]+ GMT; HttpOnly$/)
+      expect(cookies[1]).toMatch(/^refresh-token=[\w.-]+; Max-Age=172800; Path=\/; Expires=[^;]+ GMT; HttpOnly$/)
       expect(users.rows[0].password).not.toBe('correct horse battery')
 
       const me = await gql('{ me { id name email age createdAt } }', {}, cookie)
@@ -132,7 +135,10 @@ describe('API gateway (end to end)', () => {
 
       const logout = await gql('mutation { logout }', {}, cookie)
       expect(logout.body.data.logout).toBe(true)
-      expect(logout.cookies.every((value) => value.includes('Max-Age=0'))).toBe(true)
+      expect(logout.cookies).toEqual([
+        expect.stringMatching(/^access-token=; Max-Age=0; Path=\/; Expires=[^;]+ GMT; HttpOnly$/),
+        expect.stringMatching(/^refresh-token=; Max-Age=0; Path=\/; Expires=[^;]+ GMT; HttpOnly$/)
+      ])
     })
 
     it('refreshes tokens with the refresh cookie', async () => {

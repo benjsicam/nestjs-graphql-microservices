@@ -3,6 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config'
 import { GraphQLModule } from '@nestjs/graphql'
 import { ApolloDriver, ApolloDriverConfig } from '@nestjs/apollo'
 import { ApolloServerPluginLandingPageLocalDefault } from '@apollo/server/plugin/landingPage/default'
+import { FastifyReply, FastifyRequest } from 'fastify'
 
 import { LoggerModule, PinoLogger } from 'nestjs-pino'
 
@@ -58,7 +59,8 @@ import { playgroundQuery } from './graphql/playground-query'
             document: playgroundQuery
           }) as unknown as NonNullable<ApolloDriverConfig['plugins']>[number]
         ],
-        context: ({ req, res }): any => ({ req, res })
+        // The Fastify integration of Apollo passes the request and the reply as two arguments
+        context: (req: FastifyRequest, res: FastifyReply): any => ({ req, res })
       }),
       inject: [ConfigService, PinoLogger]
     }),

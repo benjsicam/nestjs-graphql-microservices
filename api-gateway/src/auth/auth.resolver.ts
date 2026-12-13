@@ -2,6 +2,7 @@ import { Inject, OnModuleInit, UseGuards } from '@nestjs/common'
 import { lastValueFrom } from 'rxjs'
 import { ClientGrpcProxy } from '@nestjs/microservices'
 import { Resolver, Args, Mutation, Context } from '@nestjs/graphql'
+import { FastifyReply } from 'fastify'
 
 import { isEmpty } from 'lodash'
 import { PinoLogger } from 'nestjs-pino'
@@ -72,14 +73,8 @@ export class AuthResolver implements OnModuleInit {
 
     if (!isSame) throw new Error('Unable to login')
 
-    res.cookie('access-token', await this.authService.generateAccessToken(user), {
-      httpOnly: true,
-      maxAge: 1.8e6
-    })
-    res.cookie('refresh-token', await this.authService.generateRefreshToken(user), {
-      httpOnly: true,
-      maxAge: 1.728e8
-    })
+    this.setCookie(res, 'access-token', await this.authService.generateAccessToken(user), 1.8e6)
+    this.setCookie(res, 'refresh-token', await this.authService.generateRefreshToken(user), 1.728e8)
 
     return { user }
   }
@@ -89,14 +84,8 @@ export class AuthResolver implements OnModuleInit {
   async refreshToken(@Context() context: any, @CurrentUser() user: User): Promise<UserPayload> {
     const { res } = context
 
-    res.cookie('access-token', await this.authService.generateAccessToken(user), {
-      httpOnly: true,
-      maxAge: 1.8e6
-    })
-    res.cookie('refresh-token', await this.authService.generateRefreshToken(user), {
-      httpOnly: true,
-      maxAge: 1.728e8
-    })
+    this.setCookie(res, 'access-token', await this.authService.generateAccessToken(user), 1.8e6)
+    this.setCookie(res, 'refresh-token', await this.authService.generateRefreshToken(user), 1.728e8)
 
     return { user }
   }
@@ -105,15 +94,24 @@ export class AuthResolver implements OnModuleInit {
   async logout(@Context() context: any): Promise<boolean> {
     const { res } = context
 
-    res.cookie('access-token', '', {
-      httpOnly: true,
-      maxAge: 0
-    })
-    res.cookie('refresh-token', '', {
-      httpOnly: true,
-      maxAge: 0
-    })
+    this.setCookie(res, 'access-token', '', 0)
+    this.setCookie(res, 'refresh-token', '', 0)
 
     return true
+  }
+
+  /**
+   * Sets an HTTP-only cookie the way Express's res.cookie() did, so clients see the same Set-Cookie header:
+   * maxAge is given in milliseconds and becomes Max-Age in seconds plus a matching Expires, on Path=/.
+   * @fastify/cookie adds SameSite=Lax unless told not to, and Express sent no SameSite attribute.
+   */
+  private setCookie(res: FastifyReply, name: string, value: string, maxAge: number): void {
+    res.setCookie(name, value, {
+      httpOnly: true,
+      path: '/',
+      sameSite: false,
+      maxAge: Math.floor(maxAge / 1000),
+      expires: new Date(Date.now() + maxAge)
+    })
   }
 }

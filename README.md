@@ -55,6 +55,25 @@ Containers apply pending migrations with `prisma migrate deploy` when they start
 
 The services read the connection from `DATABASE_URL`, or build it from `DB_HOST`, `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD`, `DB_DATABASE` and `DB_SCHEMA`.
 
+#### Connection pooling
+
+[PgBouncer](https://www.pgbouncer.org/) 1.26 sits between the services and PostgreSQL, in transaction pooling mode: a Postgres connection is lent to a client only for the length of a transaction, so many service replicas share a small, capped number of server connections. Services keep their connections to PgBouncer when Postgres restarts or fails over; PgBouncer reconnects behind them, and queued queries wait up to `QUERY_WAIT_TIMEOUT` instead of failing at once.
+
+* **Docker Compose** runs one pooler per database (`users-pgbouncer`, `posts-pgbouncer`, `comments-pgbouncer`) on that database's private network.
+* **Kubernetes** runs a `pgbouncer` Deployment in front of the external database, reachable only from users-svc, posts-svc and comments-svc (see [k8s/README.md](k8s/README.md#connection-pooling)).
+* **CI** runs the integration suites through PgBouncer too.
+
+The services use two addresses:
+
+| Variable | Points at | Used by |
+|----------|-----------|---------|
+| `DB_HOST`/`DB_PORT` (or `DATABASE_URL`) | PgBouncer | Prisma Client at runtime |
+| `DB_DIRECT_HOST`/`DB_DIRECT_PORT` (or `DIRECT_DATABASE_URL`) | PostgreSQL | `prisma migrate deploy` (via `prisma.config.ts`) |
+
+Migrations bypass the pooler because Prisma Migrate holds a session-level advisory lock and needs one server session for the whole run. Without `DB_DIRECT_HOST`, migrations use `DB_HOST`, which is right when there is no pooler.
+
+The pooled URL needs no `pgbouncer=true`: that flag was for Prisma's old query engine and PgBouncer before 1.21. Prisma 7's `pg` driver adapter sends unnamed statements and qualifies the schema in each query, which transaction pooling handles as-is; PgBouncer also has `max_prepared_statements` set. If the flag is present, the services drop it.
+
 #### Upgrading a database created by the Sequelize version
 
 The first migration (`0_init`) creates the same tables, columns and indexes that Sequelize created, so an existing database only needs to be marked as migrated once, from each service's folder:

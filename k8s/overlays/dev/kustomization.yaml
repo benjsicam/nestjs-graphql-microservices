@@ -53,6 +53,16 @@ secretGenerator:
 patches:
   - path: hpa-patch.yaml
   - path: route-patch.yaml
+  # PgBouncer replicas are fixed, not autoscaled: each pod opens up to
+  # MAX_DB_CONNECTIONS (base/pgbouncer/config.env) server connections, so keep
+  # replicas x MAX_DB_CONNECTIONS below Postgres' max_connections.
+  - target:
+      kind: Deployment
+      name: pgbouncer
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1
   # Dev runs single replicas; by default the VPA won't touch a workload with fewer than 2.
   - target:
       kind: VerticalPodAutoscaler

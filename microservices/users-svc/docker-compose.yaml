@@ -8,7 +8,7 @@ services:
     ports:
       - "50051:50051"
     depends_on:
-      db:
+      pgbouncer:
         condition: service_healthy
       cache:
         condition: service_healthy
@@ -16,8 +16,11 @@ services:
       NODE_ENV: "test"
       GRPC_HOST: "0.0.0.0"
       GRPC_PORT: "50051"
-      DB_HOST: "db"
+      # Queries go through PgBouncer; `prisma migrate deploy` connects to Postgres directly.
+      DB_HOST: "pgbouncer"
       DB_PORT: "5432"
+      DB_DIRECT_HOST: "db"
+      DB_DIRECT_PORT: "5432"
       DB_USERNAME: "postgres"
       DB_PASSWORD: "postgres"
       DB_DATABASE: "postgres"
@@ -31,6 +34,32 @@ services:
       timeout: 5s
       retries: 5
       start_period: 30s
+    restart: "on-failure"
+
+  pgbouncer:
+    image: "edoburu/pgbouncer:v1.26.1-p0"
+    networks:
+      - "users-svc"
+    expose:
+      - "5432"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: "db"
+      DB_PORT: "5432"
+      DB_USER: "postgres"
+      DB_PASSWORD: "postgres"
+      AUTH_TYPE: "scram-sha-256"
+      POOL_MODE: "transaction"
+      MAX_PREPARED_STATEMENTS: "200"
+      DEFAULT_POOL_SIZE: "20"
+      MAX_DB_CONNECTIONS: "50"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-p", "5432", "-U", "postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     restart: "on-failure"
 
   db:

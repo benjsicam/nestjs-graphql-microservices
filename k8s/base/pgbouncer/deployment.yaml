@@ -1,0 +1,141 @@
+# PgBouncer in transaction-pooling mode between the microservices and Postgres.
+# users-svc, posts-svc and comments-svc connect here (DB_HOST=pgbouncer); only
+# `prisma migrate deploy` goes to Postgres directly (DB_DIRECT_HOST).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pgbouncer
+spec:
+  # Fixed replica count, set per overlay. Every pod opens its own server
+  # connections, so scaling PgBouncer out multiplies the load on Postgres: it is
+  # sized by hand against max_connections rather than autoscaled.
+  replicas: 2
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    spec:
+      serviceAccountName: pgbouncer
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # PgBouncer 1.23+ shuts down gracefully on SIGTERM: it stops accepting
+      # connections and exits once clients have finished. The services' pg pools
+      # close idle connections after 10 s, so this leaves plenty of room.
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        # `postgres` user of the edoburu/pgbouncer (Alpine) image.
+        runAsUser: 70
+        runAsGroup: 70
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: pgbouncer
+          matchLabelKeys:
+            - pod-template-hash
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: pgbouncer
+          matchLabelKeys:
+            - pod-template-hash
+      containers:
+        - name: pgbouncer
+          image: edoburu/pgbouncer:v1.26.1-p0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: postgres
+              containerPort: 5432
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: pgbouncer
+          env:
+            # The entrypoint writes pgbouncer.ini and userlist.txt from these. With no
+            # DB_NAME it routes every database name (`*`) to the server below.
+            - name: DB_HOST
+              valueFrom:
+                secretKeyRef:
+                  name: database
+                  key: DB_DIRECT_HOST
+            - name: DB_PORT
+              valueFrom:
+                secretKeyRef:
+                  name: database
+                  key: DB_DIRECT_PORT
+                  optional: true
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: database
+                  key: DB_USERNAME
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: database
+                  key: DB_PASSWORD
+            - name: ADMIN_USERS
+              valueFrom:
+                secretKeyRef:
+                  name: database
+                  key: DB_USERNAME
+          resources:
+            # PgBouncer is single-threaded and light: one core handles thousands of
+            # queries per second. No CPU limit, to avoid throttling latency on the
+            # path of every query.
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          startupProbe:
+            tcpSocket:
+              port: postgres
+            periodSeconds: 2
+            failureThreshold: 15
+          livenessProbe:
+            tcpSocket:
+              port: postgres
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            # pg_isready gets an answer from PgBouncer itself, so a Postgres outage
+            # does not pull every pooler out of the Service at once; clients queue
+            # (up to QUERY_WAIT_TIMEOUT) and reconnect when the database is back.
+            exec:
+              command: ["pg_isready", "-h", "127.0.0.1", "-p", "5432", "-t", "2"]
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 2
+          lifecycle:
+            # Keep accepting connections while endpoints drop the pod.
+            preStop:
+              sleep:
+                seconds: 5
+          volumeMounts:
+            # The entrypoint renders its config here; memory-backed because
+            # userlist.txt holds the database password.
+            - name: config
+              mountPath: /etc/pgbouncer
+      volumes:
+        - name: config
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi

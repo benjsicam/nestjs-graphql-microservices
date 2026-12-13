@@ -18,3 +18,4 @@ resources:
   - posts-svc
   - comments-svc
   - mailer-svc
+  - pgbouncer

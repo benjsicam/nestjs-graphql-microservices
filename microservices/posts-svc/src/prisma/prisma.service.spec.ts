@@ -35,6 +35,12 @@ describe('PrismaService', () => {
     await expect(service.isHealthy()).resolves.toBe(false)
   })
 
+  it('accepts a pooled URL that carries pgbouncer=true', () => {
+    process.env.DATABASE_URL = 'postgresql://postgres:postgres@pgbouncer:5432/postgres?schema=public&pgbouncer=true'
+
+    expect(typeof new PrismaService().isHealthy).toBe('function')
+  })
+
   it('defaults the schema to public', () => {
     process.env.DATABASE_URL = 'postgresql://postgres:postgres@localhost:5432/postgres'
 

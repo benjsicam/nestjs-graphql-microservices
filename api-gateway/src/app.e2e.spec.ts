@@ -1273,6 +1273,55 @@ describe('API gateway (end to end)', () => {
       expect(events).toEqual([{ data: { postAdded: { title: 'One', author: { name: 'Jane' } } } }, { data: { postAdded: { title: 'Two', author: { name: 'Janet' } } } }])
     })
 
+    it('announces a post when it is published, never while it is a draft', async () => {
+      const { cookie } = await signupAndLogin()
+
+      client = createClient({ url: url.replace('http', 'ws'), webSocketImpl: WebSocket, lazy: false })
+
+      const titles: string[] = []
+      const received = new Promise<void>((resolve, reject) => {
+        const unsubscribe = client.subscribe(
+          { query: 'subscription { postAdded { title } }' },
+          {
+            next: ({ data }: any) => {
+              titles.push(data.postAdded.title)
+
+              if (data.postAdded.title === 'Last') {
+                unsubscribe()
+                resolve()
+              }
+            },
+            error: reject,
+            complete: () => undefined
+          }
+        )
+      })
+
+      await new Promise((resolve) => setTimeout(resolve, 100))
+
+      const create = async (title: string, published: boolean) =>
+        (await gql('mutation($data: CreatePostInput!) { createPost(data: $data) { post { id } } }', { data: { title, body: 'Post', published } }, cookie)).body.data.createPost.post.id
+      const update = (id: string, data: Record<string, unknown>) => gql('mutation($id: ID!, $data: UpdatePostInput!) { updatePost(id: $id, data: $data) { post { id } } }', { id, data }, cookie)
+
+      const draft = await create('Draft', false)
+
+      await update(draft, { title: 'Still a draft' })
+      await update(draft, { published: false })
+      await update(draft, { title: 'Published', published: true })
+      // Already public: saving it as published again is not a new post
+      await update(draft, { published: true })
+
+      const unpublished = await create('Withdrawn', true)
+
+      await update(unpublished, { published: false })
+      await update(unpublished, { title: 'Republished', published: true })
+
+      await create('Last', true)
+      await received
+
+      expect(titles).toEqual(['Published', 'Withdrawn', 'Republished', 'Last'])
+    })
+
     it('answers queries over the socket too', async () => {
       client = createClient({ url: url.replace('http', 'ws'), webSocketImpl: WebSocket })
 

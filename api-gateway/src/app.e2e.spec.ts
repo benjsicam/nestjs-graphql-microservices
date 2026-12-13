@@ -65,9 +65,10 @@ describe('API gateway (end to end)', () => {
 
   beforeEach(async () => {
     await redis.flushall()
-    users.rows.length = 0
-    posts.rows.length = 0
-    comments.rows.length = 0
+    for (const service of [users, posts, comments]) {
+      service.rows.length = 0
+      service.calls.length = 0
+    }
     mailer.send.mockClear()
   })
 
@@ -1065,6 +1066,116 @@ describe('API gateway (end to end)', () => {
     })
   })
 
+  describe('batching (DataLoader)', () => {
+    const now = new Date().toISOString()
+    const seed = (service: FakeService, row: Record<string, any>) => service.rows.push({ createdAt: now, updatedAt: now, version: 0, ...row })
+    const callsTo = (service: FakeService, method: string) => service.calls.filter((call) => call.method === method)
+
+    let me: { id: string }
+    let cookie: string
+
+    // Signed in, then with users, posts and comments of others, and no calls to the services yet
+    beforeEach(async () => {
+      ;({ user: me, cookie } = await signupAndLogin())
+
+      for (const id of ['u1', 'u2', 'u3']) seed(users, { id, name: `User ${id}`, email: `${id}@example.com` })
+      for (let index = 1; index <= 6; index++) seed(posts, { id: `p${index}`, title: `Post ${index}`, body: 'Body', published: true, author: `u${(index % 3) + 1}` })
+      for (let index = 1; index <= 6; index++) seed(comments, { id: `c${index}`, text: `Comment ${index}`, post: `p${index}`, author: `u${(index % 2) + 1}` })
+
+      for (const service of [users, posts, comments]) service.calls.length = 0
+    })
+
+    it('loads the authors of a page of posts with one call to the users service', async () => {
+      const { body } = await gql('{ posts { edges { node { id author { id name } } } } }', {}, cookie)
+
+      expect(body.errors).toBeUndefined()
+      expect(body.data.posts.edges.map(({ node }) => [node.id, node.author.id])).toEqual([
+        ['p1', 'u2'],
+        ['p2', 'u3'],
+        ['p3', 'u1'],
+        ['p4', 'u2'],
+        ['p5', 'u3'],
+        ['p6', 'u1']
+      ])
+      expect(callsTo(users, 'findUnique')).toHaveLength(0)
+      expect(callsTo(users, 'findMany').map(({ args }) => args[0])).toEqual([{ where: JSON.stringify({ id: { in: ['u2', 'u3', 'u1'] } }), take: 3 }])
+    })
+
+    it('loads the posts and authors of a page of comments with one call to each service', async () => {
+      const { body } = await gql('{ comments { edges { node { id post { id title author { id } } author { name } } } } }', {}, cookie)
+
+      expect(body.errors).toBeUndefined()
+      expect(body.data.comments.edges[0].node).toEqual({ id: 'c1', post: { id: 'p1', title: 'Post 1', author: { id: 'u2' } }, author: { name: 'User u2' } })
+      expect(callsTo(posts, 'findUnique')).toHaveLength(0)
+      expect(callsTo(posts, 'findMany')).toHaveLength(1)
+      // The authors of the comments, then those of their posts, which only load once the posts have
+      expect(callsTo(users, 'findMany')).toHaveLength(2)
+      expect(callsTo(users, 'findUnique')).toHaveLength(0)
+    })
+
+    it('loads a page of posts and comments for each of a page of users with one call to each service', async () => {
+      const { body } = await gql('{ users(q: "user") { edges { node { id posts(first: 1, orderBy: [{ title: desc }]) { edges { node { id } } } comments { edges { node { id } } } } } } }', {}, cookie)
+
+      expect(body.errors).toBeUndefined()
+      expect(body.data.users.edges.map(({ node }) => [node.id, node.posts.edges.map((edge) => edge.node.id), node.comments.edges.map((edge) => edge.node.id)])).toEqual([
+        ['u1', ['p3'], ['c2', 'c4', 'c6']],
+        ['u2', ['p1'], ['c1', 'c3', 'c5']],
+        ['u3', ['p2'], []]
+      ])
+      expect(callsTo(posts, 'findMany')).toHaveLength(0)
+      expect(callsTo(posts, 'findManyBatch').map(({ args }) => args[0])).toEqual([{ query: { orderBy: JSON.stringify([{ title: 'desc' }]), take: 1 }, field: 'author', values: ['u1', 'u2', 'u3'] }])
+      expect(callsTo(comments, 'findManyBatch')).toHaveLength(1)
+    })
+
+    it('batches fields with different arguments apart', async () => {
+      const { body } = await gql('{ users(q: "user") { edges { node { all: posts { edges { node { id } } } found: posts(q: "post 4") { edges { node { id } } } } } } }', {}, cookie)
+
+      expect(body.errors).toBeUndefined()
+      expect(body.data.users.edges.map(({ node }) => node.found.edges)).toEqual([[], [{ node: { id: 'p4' } }], []])
+      expect(callsTo(posts, 'findManyBatch').map(({ args }) => args[0].query.where)).toEqual([undefined, JSON.stringify({ title: { contains: 'post 4', mode: 'insensitive' } })])
+    })
+
+    it('fails only the fields of records that do not exist', async () => {
+      seed(posts, { id: 'p7', title: 'Orphan', body: 'Body', published: true, author: 'deleted-user' })
+
+      // Both authors load in one batch
+      const { body } = await gql(
+        '{ found: posts(where: { id: { equals: "p1" } }) { edges { node { author { id } } } } orphan: posts(where: { id: { equals: "p7" } }) { edges { node { author { id } } } } }',
+        {},
+        cookie
+      )
+
+      expect(body.errors).toEqual([expect.objectContaining({ message: 'Record not found.', path: ['orphan', 'edges', 0, 'node', 'author'], extensions: { code: 'NOT_FOUND' } })])
+      expect(body.data).toEqual({ found: { edges: [{ node: { author: { id: 'u2' } } }] }, orphan: null })
+      expect(callsTo(users, 'findMany')).toHaveLength(1)
+    })
+
+    it('rejects a page size over the limit before calling a service', async () => {
+      const { body } = await gql('{ users(q: "user") { edges { node { posts(first: 101) { edges { node { id } } } } } } }', {}, cookie)
+
+      expect(body.errors[0]).toMatchObject({ message: 'first and last must be between 1 and 100.', extensions: { code: 'BAD_USER_INPUT' } })
+      expect(callsTo(posts, 'findManyBatch')).toHaveLength(0)
+    })
+
+    it('loads afresh for each root field of a mutation', async () => {
+      seed(posts, { id: 'mine', title: 'Before', body: 'Body', published: true, author: me.id })
+
+      const { body } = await gql(
+        `mutation {
+          first: createComment(data: { text: "One", post: "mine" }) { comment { post { title } } }
+          rename: updatePost(id: "mine", data: { title: "After" }) { post { title } }
+          second: createComment(data: { text: "Two", post: "mine" }) { comment { post { title } } }
+        }`,
+        {},
+        cookie
+      )
+
+      expect(body.errors).toBeUndefined()
+      expect(body.data.first.comment.post.title).toBe('Before')
+      expect(body.data.second.comment.post.title).toBe('After')
+    })
+  })
+
   describe('subscriptions', () => {
     let client: Client
 
@@ -1109,6 +1220,43 @@ describe('API gateway (end to end)', () => {
       await gql('mutation($data: CreateCommentInput!) { createComment(data: $data) { comment { id } } }', { data: { text: 'Here', post: postId } }, cookie)
 
       await expect(commentAdded).resolves.toEqual({ data: { commentAdded: { text: 'Here' } } })
+    })
+
+    it('loads afresh for each event', async () => {
+      const { user, cookie } = await signupAndLogin()
+
+      client = createClient({ url: url.replace('http', 'ws'), webSocketImpl: WebSocket, lazy: false })
+
+      const events: any[] = []
+      const received = new Promise<void>((resolve, reject) => {
+        const unsubscribe = client.subscribe(
+          { query: 'subscription { postAdded { title author { name } } }' },
+          {
+            next: (value) => {
+              events.push(value)
+
+              if (events.length === 2) {
+                unsubscribe()
+                resolve()
+              }
+            },
+            error: reject,
+            complete: () => undefined
+          }
+        )
+      })
+
+      await new Promise((resolve) => setTimeout(resolve, 100))
+
+      const create = (title: string) => gql('mutation($data: CreatePostInput!) { createPost(data: $data) { post { id } } }', { data: { title, body: 'Post', published: true } }, cookie)
+
+      await create('One')
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      users.rows.find((row) => row.id === user.id).name = 'Janet'
+      await create('Two')
+      await received
+
+      expect(events).toEqual([{ data: { postAdded: { title: 'One', author: { name: 'Jane' } } } }, { data: { postAdded: { title: 'Two', author: { name: 'Janet' } } } }])
     })
 
     it('answers queries over the socket too', async () => {

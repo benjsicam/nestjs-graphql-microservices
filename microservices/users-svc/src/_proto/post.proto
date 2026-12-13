@@ -37,8 +37,14 @@ message FindPostsPayload {
   commons.PageInfo pageInfo = 2;
 }
 
+message FindPostsBatchPayload {
+  // One page per value of the BatchQuery, in the same order.
+  repeated FindPostsPayload results = 1;
+}
+
 service PostsService {
   rpc findMany (commons.Query) returns (FindPostsPayload) {}
+  rpc findManyBatch (commons.BatchQuery) returns (FindPostsBatchPayload) {}
   rpc findUnique (commons.Id) returns (Post) {}
   rpc findFirst (commons.Query) returns (Post) {}
   rpc count (commons.Query) returns (commons.Count) {}

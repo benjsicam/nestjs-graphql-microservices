@@ -3,7 +3,7 @@ import { Observable, of, throwError } from 'rxjs'
 
 /**
  * In-memory stand-ins for the gRPC microservices, used by the gateway's end-to-end tests.
- * They understand just enough of Prisma's where input (equality, `equals`, `contains` and `AND`) to exercise the resolvers.
+ * They understand just enough of Prisma's where input (equality, `equals`, `in`, `contains` and `AND`) to exercise the resolvers.
  */
 
 type Row = Record<string, any>
@@ -14,8 +14,10 @@ const grpcError = (code: number, details: string): Error => Object.assign(new Er
 const fieldMatches = (value: unknown, filter: unknown): boolean => {
   if (filter === null || typeof filter !== 'object') return value === filter
 
-  const { equals, contains, mode } = filter as Row
+  const { equals, in: within, contains, mode } = filter as Row
   const normalize = (text: unknown): string => (mode === 'insensitive' ? String(text ?? '').toLowerCase() : String(text ?? ''))
+
+  if (within !== undefined) return within.includes(value)
 
   if (contains !== undefined) return normalize(value).includes(normalize(contains))
 
@@ -36,13 +38,11 @@ export class FakeService {
     this.calls.push({ method, args })
   }
 
-  findMany(query: Row = {}): Observable<Row> {
-    this.record('findMany', [query])
-
+  private page(query: Row): Row {
     const rows = this.rows.filter((row) => matches(row, parse(query.where)))
     const edges = rows.slice(0, query.take || rows.length).map((node) => ({ node, cursor: node.id }))
 
-    return of({
+    return {
       edges,
       pageInfo: {
         startCursor: edges[0]?.cursor ?? '',
@@ -50,7 +50,22 @@ export class FakeService {
         hasNextPage: edges.length < rows.length,
         hasPreviousPage: false
       }
-    })
+    }
+  }
+
+  findMany(query: Row = {}): Observable<Row> {
+    this.record('findMany', [query])
+
+    return of(this.page(query))
+  }
+
+  /** As the services do it: a findMany per value, scoped to it by `field`, in the order of the values. */
+  findManyBatch({ query, field, values }: { query: Row; field: string; values: string[] }): Observable<{ results: Row[] }> {
+    this.record('findManyBatch', [{ query, field, values }])
+
+    const results = values.map((value) => this.page({ ...query, where: JSON.stringify({ AND: [{ [field]: value }, parse(query.where)] }) }))
+
+    return of({ results })
   }
 
   findUnique({ id }: { id: string }): Observable<Row> {

@@ -31,6 +31,9 @@ const HTTP_CODES: Record<number, string> = {
 /** An error caused by what the client sent, shown to it as is. */
 export const userInputError = (message: string): GraphQLError => new GraphQLError(message, { extensions: { code: 'BAD_USER_INPUT' } })
 
+/** A record that does not exist, as the microservices' NOT_FOUND shows it to clients. */
+export const notFoundError = (): GraphQLError => new GraphQLError('Record not found.', { extensions: { code: 'NOT_FOUND' } })
+
 /** Whether an error is a microservice's answer that the record does not exist. */
 export const isNotFound = (error: unknown): boolean => (error as { code?: number } | undefined)?.code === status.NOT_FOUND
 

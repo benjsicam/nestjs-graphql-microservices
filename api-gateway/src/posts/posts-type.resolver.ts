@@ -1,49 +1,36 @@
-import { Inject, OnModuleInit } from '@nestjs/common'
-import { lastValueFrom } from 'rxjs'
-import { ClientGrpcProxy } from '@nestjs/microservices'
-import { Resolver, Args, Parent, ResolveField } from '@nestjs/graphql'
+import { Resolver, Args, Context, Info, Parent, ResolveField } from '@nestjs/graphql'
+import { GraphQLResolveInfo } from 'graphql'
 
 import { Post } from './post.model'
-import { ICommentsService } from '../comments/comments.interface'
 import { CommentsConnection } from '../comments/comment.model'
 import { CommentsArgs } from '../comments/comment.args'
-import { IUsersService } from '../users/users.interface'
+import { DataLoaders } from '../loaders/data-loaders'
 import { User } from '../users/user.model'
 
 import { QueryUtils } from '../utils/query.utils'
 
 @Resolver(() => Post)
-export class PostsTypeResolver implements OnModuleInit {
+export class PostsTypeResolver {
   constructor(
-    @Inject('CommentsServiceClient')
-    private readonly commentsServiceClient: ClientGrpcProxy,
-
-    @Inject('UsersServiceClient')
-    private readonly usersServiceClient: ClientGrpcProxy,
+    private readonly loaders: DataLoaders,
 
     private readonly queryUtils: QueryUtils
   ) {}
 
-  private commentsService: ICommentsService
-
-  private usersService: IUsersService
-
-  onModuleInit(): void {
-    this.commentsService = this.commentsServiceClient.getService<ICommentsService>('CommentsService')
-    this.usersService = this.usersServiceClient.getService<IUsersService>('UsersService')
-  }
-
   @ResolveField('author', () => User)
-  async getAuthor(@Parent() post: Post): Promise<User> {
-    return lastValueFrom(
-      this.usersService.findUnique({
-        id: post.author
-      })
-    )
+  async getAuthor(@Parent() post: Post, @Context() context: object, @Info() info: GraphQLResolveInfo): Promise<User> {
+    return this.loaders.of(context, info).users.load(post.author)
   }
 
   @ResolveField('comments', () => CommentsConnection, { nullable: true })
-  async getComments(@Parent() post: Post, @Args() { q, first, last, before, after, where, orderBy }: CommentsArgs): Promise<CommentsConnection> {
-    return lastValueFrom(this.commentsService.findMany(this.queryUtils.findMany([{ post: post.id }, this.queryUtils.search('text', q), where], orderBy, { first, last, before, after })))
+  async getComments(
+    @Parent() post: Post,
+    @Args() { q, first, last, before, after, where, orderBy }: CommentsArgs,
+    @Context() context: object,
+    @Info() info: GraphQLResolveInfo
+  ): Promise<CommentsConnection> {
+    const query = this.queryUtils.findMany([this.queryUtils.search('text', q), where], orderBy, { first, last, before, after })
+
+    return this.loaders.of(context, info).commentsBy('post', query).load(post.id)
   }
 }

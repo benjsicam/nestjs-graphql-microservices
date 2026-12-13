@@ -21,6 +21,16 @@ message Query {
   string after = 6;
 }
 
+// A findMany per value, for DataLoader batches: `query` with its where ANDed with `field` equal to the value, so
+// that one call loads a page of related records for each of many parents (such as the posts of many authors).
+message BatchQuery {
+  Query query = 1;
+  // The field that relates a record to its parent, e.g. "author".
+  string field = 2;
+  // At most 100 values. The results come in the same order.
+  repeated string values = 3;
+}
+
 message PageInfo {
   string startCursor = 1;
   string endCursor = 2;

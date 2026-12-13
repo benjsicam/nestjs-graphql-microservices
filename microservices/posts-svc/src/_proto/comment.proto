@@ -35,8 +35,14 @@ message FindCommentsPayload {
   commons.PageInfo pageInfo = 2;
 }
 
+message FindCommentsBatchPayload {
+  // One page per value of the BatchQuery, in the same order.
+  repeated FindCommentsPayload results = 1;
+}
+
 service CommentsService {
   rpc findMany (commons.Query) returns (FindCommentsPayload) {}
+  rpc findManyBatch (commons.BatchQuery) returns (FindCommentsBatchPayload) {}
   rpc findUnique (commons.Id) returns (Comment) {}
   rpc findFirst (commons.Query) returns (Comment) {}
   rpc count (commons.Query) returns (commons.Count) {}

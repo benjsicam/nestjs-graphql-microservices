@@ -1,0 +1,64 @@
+import { Field, ID, Int, ObjectType } from '@nestjs/graphql'
+
+import { DeletePayload, ErrorPayload, PageInfo } from '../commons/commons.model'
+import { DateTime } from '../graphql/scalars'
+
+/**
+ * A post as the posts service returns it. `author` holds an id here; PostsTypeResolver resolves it into the
+ * `author: User!` field, and adds the `comments` connection.
+ */
+@ObjectType()
+export class Post {
+  @Field(() => ID)
+  id: string
+
+  @Field()
+  title: string
+
+  @Field()
+  body: string
+
+  @Field()
+  published: boolean
+
+  author?: string
+
+  @Field(() => DateTime)
+  createdAt: string
+
+  @Field(() => DateTime)
+  updatedAt: string
+
+  @Field(() => Int)
+  version: number
+}
+
+@ObjectType()
+export class PostEdge {
+  @Field(() => Post)
+  node: Post
+
+  @Field()
+  cursor: string
+}
+
+@ObjectType()
+export class PostsConnection {
+  @Field(() => [PostEdge])
+  edges: PostEdge[]
+
+  @Field(() => PageInfo)
+  pageInfo: PageInfo
+}
+
+@ObjectType()
+export class PostPayload {
+  @Field(() => [ErrorPayload], { nullable: 'itemsAndList' })
+  errors?: ErrorPayload[]
+
+  @Field(() => Post, { nullable: true })
+  post?: Post
+}
+
+@ObjectType()
+export class DeletePostPayload extends DeletePayload {}

@@ -13,22 +13,19 @@
     "test": "NODE_OPTIONS=\"--experimental-vm-modules --disable-warning=ExperimentalWarning\" jest",
     "test:watch": "NODE_OPTIONS=\"--experimental-vm-modules --disable-warning=ExperimentalWarning\" jest --watch",
     "test:coverage": "NODE_OPTIONS=\"--experimental-vm-modules --disable-warning=ExperimentalWarning\" jest --coverage",
-    "generate:typings": "ts-node ./src/graphql/generate-typings",
     "copy:protos": "cpy '../_proto/*.proto' ./src/_proto",
     "typecheck": "tsc --noEmit --incremental false -p tsconfig.json"
   },
   "dependencies": {
-    "@apollo/server": "^5.5.4",
-    "@as-integrations/fastify": "^3.1.0",
     "@fastify/cookie": "^11.1.5",
     "@grpc/grpc-js": "^1.14.7",
     "@grpc/proto-loader": "^0.8.1",
-    "@nestjs/apollo": "^14.2.2",
     "@nestjs/common": "^12.6.3",
     "@nestjs/config": "^12.1.1",
     "@nestjs/core": "^12.6.3",
     "@nestjs/graphql": "^14.2.2",
     "@nestjs/jwt": "^12.0.5",
+    "@nestjs/mercurius": "^14.2.2",
     "@nestjs/microservices": "^12.6.3",
     "@nestjs/passport": "^12.0.2",
     "@nestjs/platform-fastify": "^12.6.3",
@@ -38,9 +35,9 @@
     "graphql-redis-subscriptions": "^2.7.0",
     "graphql-scalars": "^2.0.1",
     "graphql-subscriptions": "^3.1.0",
-    "graphql-ws": "^6.0.6",
     "ioredis": "^5.11.1",
     "lodash": "^4.18.1",
+    "mercurius": "^16.14.2",
     "nestjs-pino": "^5.3.2",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",
@@ -48,8 +45,7 @@
     "pino-http": "^11.0.0",
     "pino-pretty": "^13.2.0",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.2",
-    "ws": "^8.18.3"
+    "rxjs": "^7.8.2"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
@@ -71,15 +67,15 @@
     "eslint-plugin-jest": "^29.17.2",
     "eslint-plugin-prettier": "^5.5.7",
     "globals": "^17.15.0",
+    "graphql-ws": "^6.5.0",
     "jest": "^30.5.2",
     "jest-extended": "^6.0.0",
     "prettier": "^3.6.2",
     "rimraf": "^6.1.4",
     "swc-plugin-coverage-instrument": "^0.0.33",
-    "ts-morph": "^27.0.2",
-    "ts-node": "^10.9.2",
     "typescript": "~6.0.3",
-    "typescript-eslint": "^8.75.0"
+    "typescript-eslint": "^8.75.0",
+    "ws": "^8.23.2"
   },
   "repository": {
     "type": "git",

@@ -120,6 +120,24 @@ describe('API gateway (end to end)', () => {
     })
   })
 
+  describe('CSRF prevention', () => {
+    it.each([
+      ['a form POST', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'query=mutation%20%7B%20logout%20%7D' }],
+      ['a GET without a preflight header', { method: 'GET' }]
+    ])('refuses %s', async (_, init: RequestInit) => {
+      const response = await fetch(init.method === 'GET' ? `${url}?query=%7B%20postCount%20%7D` : url, init)
+
+      expect(response.status).toBe(400)
+      expect(response.headers.getSetCookie()).toEqual([])
+    })
+
+    it('answers a GET that carries a preflight header', async () => {
+      const response = await fetch(`${url}?query=%7B%20postCount%20%7D`, { headers: { 'apollo-require-preflight': 'true' } })
+
+      await expect(response.json()).resolves.toEqual({ data: { postCount: 0 } })
+    })
+  })
+
   describe('auth', () => {
     it('signs up, logs in, reads the profile and logs out', async () => {
       const { user, cookie, cookies } = await signupAndLogin()

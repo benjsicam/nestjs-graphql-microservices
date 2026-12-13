@@ -6,7 +6,8 @@ import { Resolver, Args, Mutation } from '@nestjs/graphql'
 import { PinoLogger } from 'nestjs-pino'
 
 import { IUsersService } from './users.interface'
-import { User, UserPayload, UpdateProfileInput, UpdateEmailInput, UpdatePasswordInput, DeleteAccountPayload } from '../graphql/typings'
+import { User, UserPayload, DeleteAccountPayload } from './user.model'
+import { UpdateProfileInput, UpdateEmailInput, UpdatePasswordInput } from './user.inputs'
 
 import { PasswordUtils } from '../utils/password.utils'
 import { GqlAuthGuard } from '../auth/gql-auth.guard'
@@ -31,7 +32,7 @@ export class UsersMutationResolver implements OnModuleInit {
     this.usersService = this.usersServiceClient.getService<IUsersService>('UsersService')
   }
 
-  @Mutation()
+  @Mutation(() => UserPayload)
   @UseGuards(GqlAuthGuard)
   async updateProfile(@CurrentUser() user: User, @Args('data') data: UpdateProfileInput): Promise<UserPayload> {
     const updatedUser: User = await lastValueFrom(
@@ -46,9 +47,9 @@ export class UsersMutationResolver implements OnModuleInit {
     return { user: updatedUser }
   }
 
-  @Mutation()
+  @Mutation(() => UserPayload)
   @UseGuards(GqlAuthGuard)
-  async updateEmail(@CurrentUser() user: any, @Args('data') data: UpdateEmailInput): Promise<UserPayload> {
+  async updateEmail(@CurrentUser() user: User, @Args('data', { nullable: true }) data: UpdateEmailInput): Promise<UserPayload> {
     const { count } = await lastValueFrom(
       this.usersService.count({
         where: JSON.stringify({ email: data.email })
@@ -73,9 +74,9 @@ export class UsersMutationResolver implements OnModuleInit {
     return { user: updatedUser }
   }
 
-  @Mutation()
+  @Mutation(() => UserPayload)
   @UseGuards(GqlAuthGuard)
-  async updatePassword(@CurrentUser() user: any, @Args('data') data: UpdatePasswordInput): Promise<UserPayload> {
+  async updatePassword(@CurrentUser() user: User, @Args('data', { nullable: true }) data: UpdatePasswordInput): Promise<UserPayload> {
     const isSame: boolean = await this.passwordUtils.compare(data.currentPassword, user.password)
     const isConfirmed: boolean = data.newPassword === data.confirmPassword
 
@@ -97,7 +98,7 @@ export class UsersMutationResolver implements OnModuleInit {
     return { user: updatedUser }
   }
 
-  @Mutation()
+  @Mutation(() => DeleteAccountPayload)
   @UseGuards(GqlAuthGuard)
   async deleteAccount(@CurrentUser() user: User): Promise<DeleteAccountPayload> {
     return lastValueFrom(

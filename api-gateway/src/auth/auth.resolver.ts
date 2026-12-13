@@ -12,7 +12,8 @@ import { RefreshAuthGuard } from './refresh-auth.guard'
 import { CurrentUser } from './user.decorator'
 
 import { IUsersService } from '../users/users.interface'
-import { User, SignupUserInput, UserPayload, LoginUserInput } from '../graphql/typings'
+import { User, UserPayload } from '../users/user.model'
+import { SignupUserInput, LoginUserInput } from '../users/user.inputs'
 
 import { PasswordUtils } from '../utils/password.utils'
 
@@ -37,7 +38,7 @@ export class AuthResolver implements OnModuleInit {
     this.usersService = this.usersServiceClient.getService<IUsersService>('UsersService')
   }
 
-  @Mutation()
+  @Mutation(() => UserPayload)
   async signup(@Args('data') data: SignupUserInput): Promise<UserPayload> {
     const { count } = await lastValueFrom(
       this.usersService.count({
@@ -57,7 +58,7 @@ export class AuthResolver implements OnModuleInit {
     return { user }
   }
 
-  @Mutation()
+  @Mutation(() => UserPayload)
   async login(@Context() context: any, @Args('data') data: LoginUserInput): Promise<UserPayload> {
     const { res } = context
 
@@ -79,7 +80,7 @@ export class AuthResolver implements OnModuleInit {
     return { user }
   }
 
-  @Mutation()
+  @Mutation(() => UserPayload)
   @UseGuards(RefreshAuthGuard)
   async refreshToken(@Context() context: any, @CurrentUser() user: User): Promise<UserPayload> {
     const { res } = context
@@ -90,7 +91,7 @@ export class AuthResolver implements OnModuleInit {
     return { user }
   }
 
-  @Mutation()
+  @Mutation(() => Boolean)
   async logout(@Context() context: any): Promise<boolean> {
     const { res } = context
 

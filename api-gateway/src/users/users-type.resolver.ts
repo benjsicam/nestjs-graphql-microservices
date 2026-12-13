@@ -5,13 +5,17 @@ import { Resolver, Args, Parent, ResolveField } from '@nestjs/graphql'
 
 import { PinoLogger } from 'nestjs-pino'
 
+import { User } from './user.model'
 import { ICommentsService } from '../comments/comments.interface'
+import { CommentsConnection } from '../comments/comment.model'
+import { CommentsArgs } from '../comments/comment.args'
 import { IPostsService } from '../posts/posts.interface'
-import { CommentsConnection, User, PostsConnection, CommentOrderByInput, CommentWhereInput, PostOrderByInput, PostWhereInput } from '../graphql/typings'
+import { PostsConnection } from '../posts/post.model'
+import { PostsArgs } from '../posts/post.args'
 
 import { QueryUtils } from '../utils/query.utils'
 
-@Resolver('User')
+@Resolver(() => User)
 export class UsersTypeResolver implements OnModuleInit {
   constructor(
     @Inject('CommentsServiceClient')
@@ -36,31 +40,13 @@ export class UsersTypeResolver implements OnModuleInit {
     this.postsService = this.postsServiceClient.getService<IPostsService>('PostsService')
   }
 
-  @ResolveField('posts')
-  async getPosts(
-    @Parent() user: User,
-    @Args('q') q: string,
-    @Args('first') first: number,
-    @Args('last') last: number,
-    @Args('before') before: string,
-    @Args('after') after: string,
-    @Args('where') where: PostWhereInput,
-    @Args('orderBy') orderBy: PostOrderByInput[]
-  ): Promise<PostsConnection> {
+  @ResolveField('posts', () => PostsConnection, { nullable: true })
+  async getPosts(@Parent() user: User, @Args() { q, first, last, before, after, where, orderBy }: PostsArgs): Promise<PostsConnection> {
     return lastValueFrom(this.postsService.findMany(this.queryUtils.findMany([{ author: user.id }, this.queryUtils.search('title', q), where], orderBy, { first, last, before, after })))
   }
 
-  @ResolveField('comments')
-  async getComments(
-    @Parent() user: User,
-    @Args('q') q: string,
-    @Args('first') first: number,
-    @Args('last') last: number,
-    @Args('before') before: string,
-    @Args('after') after: string,
-    @Args('where') where: CommentWhereInput,
-    @Args('orderBy') orderBy: CommentOrderByInput[]
-  ): Promise<CommentsConnection> {
+  @ResolveField('comments', () => CommentsConnection, { nullable: true })
+  async getComments(@Parent() user: User, @Args() { q, first, last, before, after, where, orderBy }: CommentsArgs): Promise<CommentsConnection> {
     return lastValueFrom(this.commentsService.findMany(this.queryUtils.findMany([{ author: user.id }, this.queryUtils.search('text', q), where], orderBy, { first, last, before, after })))
   }
 }

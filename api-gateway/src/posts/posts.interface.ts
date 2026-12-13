@@ -2,7 +2,7 @@ import { Observable } from 'rxjs'
 import { Metadata } from '@grpc/grpc-js'
 
 import { IId, IQuery, ICount } from '../commons/commons.interface'
-import { Post, PostsConnection } from '../graphql/typings'
+import { Post, PostsConnection } from './post.model'
 import { PostDto } from './post.dto'
 
 interface UpdatePostInput {

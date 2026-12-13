@@ -5,14 +5,16 @@ import { Resolver, Args, Parent, ResolveField } from '@nestjs/graphql'
 
 import { PinoLogger } from 'nestjs-pino'
 
+import { Post } from './post.model'
 import { ICommentsService } from '../comments/comments.interface'
+import { CommentsConnection } from '../comments/comment.model'
+import { CommentsArgs } from '../comments/comment.args'
 import { IUsersService } from '../users/users.interface'
-import { CommentsConnection, Post, User, CommentOrderByInput, CommentWhereInput } from '../graphql/typings'
+import { User } from '../users/user.model'
 
 import { QueryUtils } from '../utils/query.utils'
-import { PostDto } from './post.dto'
 
-@Resolver('Post')
+@Resolver(() => Post)
 export class PostsTypeResolver implements OnModuleInit {
   constructor(
     @Inject('CommentsServiceClient')
@@ -37,8 +39,8 @@ export class PostsTypeResolver implements OnModuleInit {
     this.usersService = this.usersServiceClient.getService<IUsersService>('UsersService')
   }
 
-  @ResolveField('author')
-  async getAuthor(@Parent() post: PostDto): Promise<User> {
+  @ResolveField('author', () => User)
+  async getAuthor(@Parent() post: Post): Promise<User> {
     return lastValueFrom(
       this.usersService.findUnique({
         id: post.author
@@ -46,17 +48,8 @@ export class PostsTypeResolver implements OnModuleInit {
     )
   }
 
-  @ResolveField('comments')
-  async getComments(
-    @Parent() post: Post,
-    @Args('q') q: string,
-    @Args('first') first: number,
-    @Args('last') last: number,
-    @Args('before') before: string,
-    @Args('after') after: string,
-    @Args('where') where: CommentWhereInput,
-    @Args('orderBy') orderBy: CommentOrderByInput[]
-  ): Promise<CommentsConnection> {
+  @ResolveField('comments', () => CommentsConnection, { nullable: true })
+  async getComments(@Parent() post: Post, @Args() { q, first, last, before, after, where, orderBy }: CommentsArgs): Promise<CommentsConnection> {
     return lastValueFrom(this.commentsService.findMany(this.queryUtils.findMany([{ post: post.id }, this.queryUtils.search('text', q), where], orderBy, { first, last, before, after })))
   }
 }

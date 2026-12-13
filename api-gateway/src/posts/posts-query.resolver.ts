@@ -1,17 +1,20 @@
 import { Inject, OnModuleInit, UseGuards } from '@nestjs/common'
 import { lastValueFrom } from 'rxjs'
 import { ClientGrpcProxy } from '@nestjs/microservices'
-import { Query, Resolver, Args, Context } from '@nestjs/graphql'
+import { Query, Resolver, Args, ID, Int } from '@nestjs/graphql'
 
 import { PinoLogger } from 'nestjs-pino'
 
 import { IPostsService } from './posts.interface'
+import { Post, PostsConnection } from './post.model'
+import { PostCountArgs, PostsArgs } from './post.args'
 import { GqlAuthGuard } from '../auth/gql-auth.guard'
-import { Post, PostsConnection, PostOrderByInput, PostWhereInput } from '../graphql/typings'
+import { CurrentUser } from '../auth/user.decorator'
+import { User } from '../users/user.model'
 
 import { QueryUtils } from '../utils/query.utils'
 
-@Resolver()
+@Resolver(() => Post)
 export class PostsQueryResolver implements OnModuleInit {
   constructor(
     @Inject('PostsServiceClient')
@@ -30,43 +33,26 @@ export class PostsQueryResolver implements OnModuleInit {
     this.postsService = this.postsServiceClient.getService<IPostsService>('PostsService')
   }
 
-  @Query('posts')
-  async getPosts(
-    @Args('q') q: string,
-    @Args('first') first: number,
-    @Args('last') last: number,
-    @Args('before') before: string,
-    @Args('after') after: string,
-    @Args('where') where: PostWhereInput,
-    @Args('orderBy') orderBy: PostOrderByInput[]
-  ): Promise<PostsConnection> {
+  @Query(() => PostsConnection, { name: 'posts', nullable: true })
+  async getPosts(@Args() { q, first, last, before, after, where, orderBy }: PostsArgs): Promise<PostsConnection> {
     return lastValueFrom(this.postsService.findMany(this.queryUtils.findMany([this.queryUtils.search('title', q), where], orderBy, { first, last, before, after })))
   }
 
-  @Query('post')
-  async getPost(@Args('id') id: string): Promise<Post> {
+  @Query(() => Post, { name: 'post' })
+  async getPost(@Args('id', { type: () => ID }) id: string): Promise<Post> {
     return lastValueFrom(this.postsService.findUnique({ id }))
   }
 
-  @Query('postCount')
-  async getPostCount(@Args('q') q: string, @Args('where') where: PostWhereInput): Promise<number> {
+  @Query(() => Int, { name: 'postCount' })
+  async getPostCount(@Args() { q, where }: PostCountArgs): Promise<number> {
     const { count } = await lastValueFrom(this.postsService.count({ where: this.queryUtils.where(this.queryUtils.search('title', q), where) }))
 
     return count
   }
 
-  @Query('myPosts')
+  @Query(() => PostsConnection, { name: 'myPosts', nullable: true })
   @UseGuards(GqlAuthGuard)
-  async getMyPosts(
-    @Context() context,
-    @Args('q') q: string,
-    @Args('first') first: number,
-    @Args('last') last: number,
-    @Args('before') before: string,
-    @Args('after') after: string,
-    @Args('where') where: PostWhereInput,
-    @Args('orderBy') orderBy: PostOrderByInput[]
-  ): Promise<PostsConnection> {
-    return lastValueFrom(this.postsService.findMany(this.queryUtils.findMany([{ author: context.req.user.id }, this.queryUtils.search('title', q), where], orderBy, { first, last, before, after })))
+  async getMyPosts(@CurrentUser() user: User, @Args() { q, first, last, before, after, where, orderBy }: PostsArgs): Promise<PostsConnection> {
+    return lastValueFrom(this.postsService.findMany(this.queryUtils.findMany([{ author: user.id }, this.queryUtils.search('title', q), where], orderBy, { first, last, before, after })))
   }
 }

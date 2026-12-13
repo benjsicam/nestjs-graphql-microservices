@@ -1,17 +1,19 @@
 import { Inject, OnModuleInit, UseGuards } from '@nestjs/common'
 import { lastValueFrom } from 'rxjs'
 import { ClientGrpcProxy } from '@nestjs/microservices'
-import { Resolver, Args, Mutation } from '@nestjs/graphql'
+import { Resolver, Args, Mutation, ID } from '@nestjs/graphql'
 
 import { Metadata } from '@grpc/grpc-js'
 import { PinoLogger } from 'nestjs-pino'
 import { PubSub } from 'graphql-subscriptions'
 
-import { CommentDto } from './comment.dto'
 import { ICommentsService } from './comments.interface'
 import { GqlAuthGuard } from '../auth/gql-auth.guard'
 import { CurrentUser } from '../auth/user.decorator'
-import { Comment, User, CommentPayload, UpdateCommentInput, DeleteCommentPayload } from '../graphql/typings'
+import { User } from '../users/user.model'
+
+import { Comment, CommentPayload, DeleteCommentPayload } from './comment.model'
+import { CreateCommentInput, UpdateCommentInput } from './comment.inputs'
 
 @Resolver()
 export class CommentsMutationResolver implements OnModuleInit {
@@ -33,9 +35,9 @@ export class CommentsMutationResolver implements OnModuleInit {
     this.commentsService = this.commentsServiceClient.getService<ICommentsService>('CommentsService')
   }
 
-  @Mutation()
+  @Mutation(() => CommentPayload)
   @UseGuards(GqlAuthGuard)
-  async createComment(@CurrentUser() user: User, @Args('data') data: CommentDto): Promise<CommentPayload> {
+  async createComment(@CurrentUser() user: User, @Args('data') data: CreateCommentInput): Promise<CommentPayload> {
     const comment: Comment = await lastValueFrom(
       this.commentsService.create({
         ...data,
@@ -48,9 +50,9 @@ export class CommentsMutationResolver implements OnModuleInit {
     return { comment }
   }
 
-  @Mutation()
+  @Mutation(() => CommentPayload)
   @UseGuards(GqlAuthGuard)
-  async updateComment(@CurrentUser() user: User, @Args('id') id: string, @Args('data') data: UpdateCommentInput): Promise<CommentPayload> {
+  async updateComment(@CurrentUser() user: User, @Args('id', { type: () => ID }) id: string, @Args('data') data: UpdateCommentInput): Promise<CommentPayload> {
     const metadata: Metadata = new Metadata()
 
     metadata.add('user', user.id)
@@ -70,9 +72,9 @@ export class CommentsMutationResolver implements OnModuleInit {
     return { comment }
   }
 
-  @Mutation()
+  @Mutation(() => DeleteCommentPayload)
   @UseGuards(GqlAuthGuard)
-  async deleteComment(@CurrentUser() user: User, @Args('id') id: string): Promise<DeleteCommentPayload> {
+  async deleteComment(@CurrentUser() user: User, @Args('id', { type: () => ID }) id: string): Promise<DeleteCommentPayload> {
     return lastValueFrom(
       this.commentsService.deleteMany({
         where: JSON.stringify({ id, author: user.id })

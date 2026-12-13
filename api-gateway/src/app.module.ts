@@ -1,13 +1,10 @@
 import { Module } from '@nestjs/common'
 import { ConfigModule, ConfigService } from '@nestjs/config'
 import { GraphQLModule } from '@nestjs/graphql'
-import { ApolloDriver, ApolloDriverConfig } from '@nestjs/apollo'
-import { ApolloServerPluginLandingPageLocalDefault } from '@apollo/server/plugin/landingPage/default'
+import { MercuriusDriver, MercuriusDriverConfig } from '@nestjs/mercurius'
 import { FastifyReply, FastifyRequest } from 'fastify'
 
-import { LoggerModule, PinoLogger } from 'nestjs-pino'
-
-import { DateTimeResolver, EmailAddressResolver, UnsignedIntResolver } from 'graphql-scalars'
+import { LoggerModule } from 'nestjs-pino'
 
 import { AuthModule } from './auth/auth.module'
 import { CommentsModule } from './comments/comments.module'
@@ -15,7 +12,7 @@ import { HealthModule } from './health/health.module'
 import { PostsModule } from './posts/posts.module'
 import { UsersModule } from './users/users.module'
 
-import { playgroundQuery } from './graphql/playground-query'
+import { csrfPrevention } from './graphql/csrf-prevention'
 
 @Module({
   imports: [
@@ -29,38 +26,21 @@ import { playgroundQuery } from './graphql/playground-query'
       }),
       inject: [ConfigService]
     }),
-    GraphQLModule.forRootAsync<ApolloDriverConfig>({
-      driver: ApolloDriver,
-      imports: [ConfigModule, LoggerModule],
-      useFactory: async (configService: ConfigService, logger: PinoLogger): Promise<ApolloDriverConfig> => ({
-        path: '/',
-        typePaths: ['./**/*.graphql'],
-        resolvers: {
-          DateTime: DateTimeResolver,
-          EmailAddress: EmailAddressResolver,
-          UnsignedInt: UnsignedIntResolver
-        },
-        logger,
-        includeStacktraceInErrorResponses: configService.get<string>('NODE_ENV') !== 'production',
-        subscriptions: {
-          'graphql-ws': {
-            path: '/'
-          }
-        },
-        playground: false,
-        plugins: [
-          // @nestjs/apollo 14 is ESM and sees @apollo/server's ESM typings while this CommonJS app sees the CJS ones;
-          // the plugin is the same object at runtime, only the duplicated declarations differ.
-          ApolloServerPluginLandingPageLocalDefault({
-            embed: true,
-            includeCookies: true,
-            document: playgroundQuery
-          }) as unknown as NonNullable<ApolloDriverConfig['plugins']>[number]
-        ],
-        // The Fastify integration of Apollo passes the request and the reply as two arguments
-        context: (req: FastifyRequest, res: FastifyReply): any => ({ req, res })
-      }),
-      inject: [ConfigService, PinoLogger]
+    GraphQLModule.forRoot<MercuriusDriverConfig>({
+      driver: MercuriusDriver,
+      path: '/',
+      // Code first: the schema is built in memory from the decorated classes and resolvers.
+      // graphql/schema.spec.ts keeps a printed copy of it under test.
+      autoSchemaFile: true,
+      // graphql-transport-ws (the graphql-ws protocol) on the same path, with resolvers returning the Redis
+      // pub/sub's async iterators
+      subscription: true,
+      // GraphiQL on /graphiql. The sample operations are in graphql/examples.graphql.
+      graphiql: true,
+      // Refuses requests a browser could send cross-site without a CORS preflight, as Apollo Server did
+      additionalRouteOptions: { preHandler: csrfPrevention },
+      // Mercurius passes the Fastify request and reply. Guards read `req`, and the auth resolver sets cookies on `res`.
+      context: (req: FastifyRequest, res: FastifyReply) => ({ req, res })
     }),
     HealthModule,
     AuthModule,

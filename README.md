@@ -39,6 +39,8 @@ This architecture implements the following Microservice Design Patterns:
 
 [NestJS + GraphQL](https://nestjs.com/) acts as the API Layer for the architecture. It takes care of listening for client requests and calling the appropriate back-end microservice to fulfill them.
 
+The gateway is [code first](https://docs.nestjs.com/graphql/quick-start#code-first): the schema is generated from the decorated model, input and args classes and the resolvers in `api-gateway/src`, and served by [Mercurius](https://mercurius.dev/) on Fastify. `api-gateway/src/graphql/__snapshots__/schema.spec.ts.snap` holds the generated schema, so a pull request that changes the API shows the change there; after reviewing it, update the snapshot with `npm test -- -u` in `api-gateway`.
+
 ### Microservice Layer
 
 [NestJS + gRPC](https://grpc.io/) was chosen as the framework to do the microservices. [Protocol buffers](https://developers.google.com/protocol-buffers/) was used as the data interchange format between the client (GraphQL API) and the server (gRPC microservices). NestJS is still the framework used to create the gRPC Microservices.
@@ -119,7 +121,7 @@ npm run prisma:migrate
 npm run test:integration
 ```
 
-The gateway's suite starts the whole GraphQL application in-process with in-memory fakes of the microservices, and covers queries, mutations, auth cookies, subscriptions and the health endpoints.
+The gateway's suite starts the whole GraphQL application in-process with in-memory fakes of the microservices, and covers queries, mutations, auth cookies, CSRF prevention, subscriptions and the health endpoints. It also checks the generated schema against its snapshot and the sample operations in `api-gateway/src/graphql/examples.graphql` against the schema.
 
 [GitHub Actions](.github/workflows/ci.yml) runs lint, build, unit tests with the coverage gate and the integration suites for every package, then builds the Docker Compose stack and waits for every health check to pass. The per-service `.gitlab-ci.yml` files run the same tests on GitLab.
 
@@ -142,7 +144,9 @@ You must install the following on your local machine:
 
 1. On the Terminal, go into the project's root folder (`cd /project/root/folder`) and execute `make start` (or `npm start`, which calls it). It will install all npm dependencies for all projects, lint the code, transpile the code, build the artifacts (Docker images) and run all of them via Docker Compose.
 
-2. Once it is done, the GraphQL API and the Apollo Sandbox will be running on [http://localhost:3000](http://localhost:3000). Subscriptions use the `graphql-ws` protocol on the same endpoint.
+2. Once it is done, the GraphQL API will be running on [http://localhost:3000](http://localhost:3000) and GraphiQL on [http://localhost:3000/graphiql](http://localhost:3000/graphiql). Subscriptions use the `graphql-ws` protocol on the same endpoint. Sample operations to paste into GraphiQL are in [`api-gateway/src/graphql/examples.graphql`](api-gateway/src/graphql/examples.graphql).
+
+   Requests must be JSON (`content-type: application/json`), or carry a `mercurius-require-preflight` (or `apollo-require-preflight`) header, so that other sites cannot send them from a browser with the user's cookies.
 
 ### Make targets
 

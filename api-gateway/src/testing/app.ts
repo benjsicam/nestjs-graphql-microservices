@@ -50,7 +50,7 @@ export const startApp = async (env: Record<string, string> = {}): Promise<TestAp
     ...env
   })
 
-  const users = new FakeService()
+  const users = new FakeService(['password'])
   const posts = new FakeService()
   const comments = new FakeService()
   const health = { users: vi.fn(), posts: vi.fn() }

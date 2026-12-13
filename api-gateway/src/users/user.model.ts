@@ -18,6 +18,8 @@ export class User {
   @Field(() => EmailAddress)
   email: string
 
+  // Only when asked for (login, current-password checks): findUnique, which reads through the users service's cache,
+  // leaves it out
   password?: string
 
   @Field(() => UnsignedInt, { nullable: true })

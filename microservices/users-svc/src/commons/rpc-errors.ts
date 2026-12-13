@@ -3,6 +3,7 @@ import { RpcException } from '@nestjs/microservices'
 
 import { InvalidQueryError } from './query-args'
 import { InvalidCursorError } from './cursor-pagination'
+import { CacheUnavailableError } from '../cache/entity-cache'
 
 const rpcException = (code: status, message: string): RpcException => new RpcException({ code, message })
 
@@ -47,7 +48,7 @@ export const codeOf = (exception: RpcException): status => (exception.getError()
 
 /**
  * Turns any error into the RpcException the caller gets: query errors and invalid Prisma arguments are
- * INVALID_ARGUMENT, known Prisma errors get their own status, and anything else is INTERNAL, with a message that
+ * INVALID_ARGUMENT, known Prisma errors get their own status, a write the cache held back is UNAVAILABLE, and anything else is INTERNAL, with a message that
  * tells nothing of the service's internals (the error itself is logged, see RpcLoggingInterceptor).
  */
 export function toRpcError(error: unknown): RpcException {
@@ -56,6 +57,9 @@ export function toRpcError(error: unknown): RpcException {
   if (error instanceof InvalidQueryError || error instanceof InvalidCursorError) {
     return rpcException(status.INVALID_ARGUMENT, error.message)
   }
+
+  // A write that could not uncache what it changes did not happen, and can be retried
+  if (error instanceof CacheUnavailableError) return rpcException(...UNAVAILABLE)
 
   const { name, code } = (error ?? {}) as { name?: string; code?: string }
 

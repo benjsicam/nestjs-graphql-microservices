@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { status } from '@grpc/grpc-js'
 import { RpcException } from '@nestjs/microservices'
 
+import { CacheUnavailableError } from '../cache/entity-cache'
 import { InvalidCursorError } from './cursor-pagination'
 import { InvalidQueryError } from './query-args'
 import { codeOf, notFound, toRpcError } from './rpc-errors'
@@ -45,6 +46,10 @@ describe('rpc-errors', () => {
 
   it('maps Prisma connection failures to UNAVAILABLE', () => {
     expect(toRpcError(prismaError('PrismaClientInitializationError')).getError()).toEqual({ code: status.UNAVAILABLE, message: 'Service unavailable.' })
+  })
+
+  it('maps a write the cache held back to UNAVAILABLE', () => {
+    expect(toRpcError(new CacheUnavailableError()).getError()).toEqual({ code: status.UNAVAILABLE, message: 'Service unavailable.' })
   })
 
   it.each([new Error('boom'), prismaError('PrismaClientKnownRequestError'), 'text', null, undefined])('maps %p to INTERNAL, without its details', (error) => {

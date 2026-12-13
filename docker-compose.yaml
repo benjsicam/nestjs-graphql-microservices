@@ -44,7 +44,7 @@ services:
     depends_on:
       comments-pgbouncer:
         condition: service_healthy
-      cache:
+      entity-cache:
         condition: service_healthy
     environment:
       NODE_ENV: "test"
@@ -60,8 +60,10 @@ services:
       DB_DATABASE: "postgres"
       DB_SCHEMA: "public"
       DB_MIGRATE: "true"
-      REDIS_HOST: "cache"
+      # The read cache, apart from the gateway's Redis (see entity-cache below)
+      REDIS_HOST: "entity-cache"
       REDIS_PORT: "6379"
+      CACHE_TTL_SECONDS: "300"
     healthcheck:
       test: ["CMD", "/bin/grpc_health_probe", "-addr=:50051"]
       interval: 10s
@@ -84,7 +86,7 @@ services:
     depends_on:
       posts-pgbouncer:
         condition: service_healthy
-      cache:
+      entity-cache:
         condition: service_healthy
     environment:
       NODE_ENV: "test"
@@ -100,8 +102,10 @@ services:
       DB_DATABASE: "postgres"
       DB_SCHEMA: "public"
       DB_MIGRATE: "true"
-      REDIS_HOST: "cache"
+      # The read cache, apart from the gateway's Redis (see entity-cache below)
+      REDIS_HOST: "entity-cache"
       REDIS_PORT: "6379"
+      CACHE_TTL_SECONDS: "300"
     healthcheck:
       test: ["CMD", "/bin/grpc_health_probe", "-addr=:50051"]
       interval: 10s
@@ -124,7 +128,7 @@ services:
     depends_on:
       users-pgbouncer:
         condition: service_healthy
-      cache:
+      entity-cache:
         condition: service_healthy
     environment:
       NODE_ENV: "test"
@@ -140,8 +144,10 @@ services:
       DB_DATABASE: "postgres"
       DB_SCHEMA: "public"
       DB_MIGRATE: "true"
-      REDIS_HOST: "cache"
+      # The read cache, apart from the gateway's Redis (see entity-cache below)
+      REDIS_HOST: "entity-cache"
       REDIS_PORT: "6379"
+      CACHE_TTL_SECONDS: "300"
     healthcheck:
       test: ["CMD", "/bin/grpc_health_probe", "-addr=:50051"]
       interval: 10s
@@ -328,11 +334,30 @@ services:
       retries: 5
     restart: "on-failure"
 
+  # The gateway's state: rate limits, refresh sessions, token versions, password resets and subscriptions.
+  # Never evicted: a lost token version would make revoked tokens valid again.
   cache:
     image: "redis:8.12-alpine"
     container_name: "redis-cache"
+    command: ["redis-server", "--maxmemory-policy", "noeviction"]
     networks:
       - "frontend"
+    expose:
+      - "6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "PING"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: "on-failure"
+
+  # The services' read cache of records by id. Bounded, evicts the least recently used records, and
+  # keeps nothing on disk: everything in it can be read again from the databases.
+  entity-cache:
+    image: "redis:8.12-alpine"
+    container_name: "redis-entity-cache"
+    command: ["redis-server", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru", "--save", "", "--appendonly", "no"]
+    networks:
       - "backend"
     expose:
       - "6379"

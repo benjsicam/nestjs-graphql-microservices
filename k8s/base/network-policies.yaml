@@ -1,0 +1,48 @@
+# Deny all ingress by default, then open only the paths the app uses:
+# the outside world -> api-gateway (HTTP), api-gateway -> each microservice (gRPC).
+# Kubelet probes are not affected by NetworkPolicy. Egress is left open because the
+# database, Redis and SMTP endpoints live outside the cluster and differ per environment;
+# tighten it with egress rules for their CIDRs where you know them.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: api-gateway-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: api-gateway
+  policyTypes:
+    - Ingress
+  ingress:
+    # Reached through the shared Gateway's data plane, which runs in another namespace.
+    - ports:
+        - port: http
+          protocol: TCP
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: microservices-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: microservice
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: api-gateway
+      ports:
+        - port: grpc
+          protocol: TCP

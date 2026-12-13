@@ -1,0 +1,52 @@
+name: Kubernetes manifests
+
+on:
+  push:
+    branches: [master]
+    paths: ['k8s/**', '.github/workflows/k8s.yml']
+  pull_request:
+    paths: ['k8s/**', '.github/workflows/k8s.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: k8s-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  KUSTOMIZE_VERSION: v5.8.3
+  KUBECONFORM_VERSION: v0.8.0
+  KUBERNETES_VERSION: 1.35.0
+
+jobs:
+  validate:
+    name: Build and validate overlays
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
+
+      - name: Install kustomize and kubeconform
+        run: |
+          go install sigs.k8s.io/kustomize/kustomize/v5@${KUSTOMIZE_VERSION}
+          go install github.com/yannh/kubeconform/cmd/kubeconform@${KUBECONFORM_VERSION}
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: Use example secrets
+        run: for f in k8s/overlays/*/secrets/*.env.example; do cp "$f" "${f%.example}"; done
+
+      - name: Validate
+        run: |
+          for overlay in k8s/overlays/*/; do
+            echo "::group::${overlay}"
+            kustomize build "${overlay}" | kubeconform -strict -summary \
+              -kubernetes-version "${KUBERNETES_VERSION}" \
+              -schema-location default \
+              -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+            echo "::endgroup::"
+          done

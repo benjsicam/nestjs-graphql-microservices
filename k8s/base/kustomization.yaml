@@ -1,0 +1,20 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Environment-agnostic manifests. Deploy an overlay (k8s/overlays/<env>), not this
+# folder: overlays set the namespace, images, secrets, hostnames and scaling bounds.
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: nestjs-graphql-microservices
+      app.kubernetes.io/managed-by: kustomize
+    includeSelectors: false
+    includeTemplates: true
+
+resources:
+  - network-policies.yaml
+  - api-gateway
+  - users-svc
+  - posts-svc
+  - comments-svc
+  - mailer-svc

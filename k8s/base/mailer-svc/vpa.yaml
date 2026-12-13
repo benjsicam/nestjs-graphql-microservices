@@ -1,0 +1,25 @@
+# Vertical scaling of memory only. CPU stays fixed so the HPA's utilization
+# target (a percentage of the CPU request) keeps a stable meaning.
+apiVersion: autoscaling.k8s.io/v1
+kind: VerticalPodAutoscaler
+metadata:
+  name: mailer-svc
+spec:
+  targetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: mailer-svc
+  updatePolicy:
+    # Resize running pods in place (memory restarts only the container, see
+    # resizePolicy in deployment.yaml); evict and recreate only when that fails.
+    updateMode: InPlaceOrRecreate
+  resourcePolicy:
+    containerPolicies:
+      - containerName: mailer-svc
+        controlledResources:
+          - memory
+        controlledValues: RequestsAndLimits
+        minAllowed:
+          memory: 128Mi
+        maxAllowed:
+          memory: 512Mi

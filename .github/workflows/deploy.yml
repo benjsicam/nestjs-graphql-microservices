@@ -28,6 +28,15 @@ jobs:
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
+    # One push per image at a time, with the master check inside it: a run that starts
+    # after a newer commit's run sees that master has moved and leaves "latest" alone.
+    concurrency:
+      group: image-${{ matrix.image }}
+      cancel-in-progress: false
+    defaults:
+      run:
+        # Explicit bash adds -o pipefail (the implicit default is only bash -e).
+        shell: bash
     permissions:
       contents: read
       packages: write
@@ -62,11 +71,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}/${{ matrix.image }}"
+          head="$(gh api "repos/${GITHUB_REPOSITORY}/commits/master" --jq .sha)"
           echo "image=${image}" >> "$GITHUB_OUTPUT"
           {
             echo "tags<<EOF"
             echo "${image}:${SHA}"
-            if [ "$(gh api "repos/${GITHUB_REPOSITORY}/commits/master" --jq .sha)" = "${SHA}" ]; then
+            if [ "${head}" = "${SHA}" ]; then
               echo "${image}:latest"
             fi
             echo "EOF"

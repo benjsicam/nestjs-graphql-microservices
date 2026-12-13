@@ -40,6 +40,8 @@ jobs:
       cancel-in-progress: false
     defaults:
       run:
+        # Explicit bash adds -o pipefail (the implicit default is only bash -e).
+        shell: bash
         working-directory: k8s/overlays/${{ inputs.overlay }}
     steps:
       # Runs can finish out of order, and staging and prod can wait hours for an approval.

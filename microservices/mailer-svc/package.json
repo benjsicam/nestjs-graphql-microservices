@@ -13,7 +13,8 @@
     "test": "NODE_OPTIONS=\"--experimental-vm-modules --disable-warning=ExperimentalWarning\" jest",
     "test:watch": "NODE_OPTIONS=\"--experimental-vm-modules --disable-warning=ExperimentalWarning\" jest --watch",
     "test:coverage": "NODE_OPTIONS=\"--experimental-vm-modules --disable-warning=ExperimentalWarning\" jest --coverage",
-    "copy:protos": "cpy '../../_proto/*.proto' ./src/_proto"
+    "copy:protos": "cpy '../../_proto/*.proto' ./src/_proto",
+    "typecheck": "tsc --noEmit --incremental false -p tsconfig.json"
   },
   "dependencies": {
     "@grpc/grpc-js": "^1.14.7",
@@ -39,6 +40,9 @@
     "@nestjs/cli": "^12.0.15",
     "@nestjs/schematics": "^12.0.17",
     "@nestjs/testing": "^12.6.3",
+    "@swc/cli": "^0.8.2",
+    "@swc/core": "^1.16.30",
+    "@swc/jest": "^0.2.39",
     "@types/jest": "^30.0.0",
     "@types/lodash": "^4.17.28",
     "@types/node": "^24.19.4",
@@ -55,7 +59,7 @@
     "jest-extended": "^6.0.0",
     "prettier": "^3.6.2",
     "rimraf": "^6.1.4",
-    "ts-jest": "^29.4.15",
+    "swc-plugin-coverage-instrument": "^0.0.33",
     "ts-node": "^10.9.2",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.75.0"

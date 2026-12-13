@@ -1,3 +1,9 @@
+const { readFileSync } = require('node:fs')
+
+// Jest uses the same SWC options as `nest build`. They are passed in, not left for SWC to find, so that
+// @swc/jest's cache key changes whenever .swcrc does.
+const { $schema, ...swcOptions } = JSON.parse(readFileSync(`${__dirname}/.swcrc`, 'utf8'))
+
 module.exports = {
   setupFilesAfterEnv: ['jest-extended/all'],
   coverageThreshold: {
@@ -12,6 +18,10 @@ module.exports = {
   coverageReporters: ['text', 'text-summary', 'lcov', 'cobertura'],
   coverageDirectory: '<rootDir>/../coverage',
   rootDir: 'src',
-  preset: 'ts-jest',
+  // The SWC coverage plugin instruments the TypeScript before the decorator transform
+  // (jsc.experimental.runPluginFirst), so the decorator metadata SWC generates is not reported as uncovered branches.
+  transform: {
+    '^.+\\.(t|j)s$': ['@swc/jest', { ...swcOptions, swcrc: false, experimental: { customCoverageInstrumentation: { enabled: true } } }]
+  },
   testEnvironment: 'node'
 }

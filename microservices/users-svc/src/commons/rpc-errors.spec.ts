@@ -2,15 +2,15 @@ import { status } from '@grpc/grpc-js'
 import { RpcException } from '@nestjs/microservices'
 
 import { InvalidCursorError } from './cursor-pagination'
-import { QueryTranslationError } from './prisma-query'
-import { notFound, requireWhere, toRpcError } from './rpc-errors'
+import { InvalidQueryError } from './query-args'
+import { notFound, toRpcError } from './rpc-errors'
 
 describe('rpc-errors', () => {
   it('builds a NOT_FOUND exception', () => {
     expect(notFound().getError()).toEqual({ code: status.NOT_FOUND, message: 'Record not found.' })
   })
 
-  it.each([new QueryTranslationError('bad'), new InvalidCursorError()])('maps %p to INVALID_ARGUMENT', (error) => {
+  it.each([new InvalidQueryError('bad'), new InvalidCursorError()])('maps %p to INVALID_ARGUMENT', (error) => {
     const mapped = toRpcError(error) as RpcException
 
     expect(mapped).toBeInstanceOf(RpcException)
@@ -29,15 +29,5 @@ describe('rpc-errors', () => {
 
     expect(toRpcError(error)).toBe(error)
     expect(toRpcError('text')).toBe('text')
-  })
-
-  describe('requireWhere', () => {
-    it('returns a non-empty where', () => {
-      expect(requireWhere({ id: 1 })).toEqual({ id: 1 })
-    })
-
-    it.each([undefined, {}])('rejects %p', (where) => {
-      expect(() => requireWhere(where)).toThrow('A where clause is required.')
-    })
   })
 })

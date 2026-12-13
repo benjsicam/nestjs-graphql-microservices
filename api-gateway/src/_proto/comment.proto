@@ -36,11 +36,11 @@ message FindCommentsPayload {
 }
 
 service CommentsService {
-  rpc find (commons.Query) returns (FindCommentsPayload) {}
-  rpc findById (commons.Id) returns (Comment) {}
-  rpc findOne (commons.Query) returns (Comment) {}
+  rpc findMany (commons.Query) returns (FindCommentsPayload) {}
+  rpc findUnique (commons.Id) returns (Comment) {}
+  rpc findFirst (commons.Query) returns (Comment) {}
   rpc count (commons.Query) returns (commons.Count) {}
   rpc create (CreateCommentInput) returns (Comment) {}
   rpc update (UpdateCommentInput) returns (Comment) {}
-  rpc destroy (commons.Query) returns (commons.Count) {}
+  rpc deleteMany (commons.Query) returns (commons.Count) {}
 }

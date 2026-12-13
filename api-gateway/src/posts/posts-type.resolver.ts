@@ -3,12 +3,11 @@ import { lastValueFrom } from 'rxjs'
 import { ClientGrpcProxy } from '@nestjs/microservices'
 import { Resolver, Args, Parent, ResolveField } from '@nestjs/graphql'
 
-import { isEmpty, merge } from 'lodash'
 import { PinoLogger } from 'nestjs-pino'
 
 import { ICommentsService } from '../comments/comments.interface'
 import { IUsersService } from '../users/users.interface'
-import { CommentsConnection, Post, User } from '../graphql/typings'
+import { CommentsConnection, Post, User, CommentOrderByInput, CommentWhereInput } from '../graphql/typings'
 
 import { QueryUtils } from '../utils/query.utils'
 import { PostDto } from './post.dto'
@@ -41,7 +40,7 @@ export class PostsTypeResolver implements OnModuleInit {
   @ResolveField('author')
   async getAuthor(@Parent() post: PostDto): Promise<User> {
     return lastValueFrom(
-      this.usersService.findById({
+      this.usersService.findUnique({
         id: post.author
       })
     )
@@ -55,20 +54,9 @@ export class PostsTypeResolver implements OnModuleInit {
     @Args('last') last: number,
     @Args('before') before: string,
     @Args('after') after: string,
-    @Args('filterBy') filterBy: any,
-    @Args('orderBy') orderBy: string
+    @Args('where') where: CommentWhereInput,
+    @Args('orderBy') orderBy: CommentOrderByInput[]
   ): Promise<CommentsConnection> {
-    const query = { where: { post: post.id } }
-
-    if (!isEmpty(q)) merge(query, { where: { text: { _iLike: q } } })
-
-    merge(query, await this.queryUtils.buildQuery(filterBy, orderBy, first, last, before, after))
-
-    return lastValueFrom(
-      this.commentsService.find({
-        ...query,
-        where: JSON.stringify(query.where)
-      })
-    )
+    return lastValueFrom(this.commentsService.findMany(this.queryUtils.findMany([{ post: post.id }, this.queryUtils.search('text', q), where], orderBy, { first, last, before, after })))
   }
 }

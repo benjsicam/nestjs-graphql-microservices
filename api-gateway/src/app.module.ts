@@ -8,7 +8,6 @@ import { FastifyReply, FastifyRequest } from 'fastify'
 import { LoggerModule, PinoLogger } from 'nestjs-pino'
 
 import { DateTimeResolver, EmailAddressResolver, UnsignedIntResolver } from 'graphql-scalars'
-import { GraphQLJSONObject } from 'graphql-type-json'
 
 import { AuthModule } from './auth/auth.module'
 import { CommentsModule } from './comments/comments.module'
@@ -39,8 +38,7 @@ import { playgroundQuery } from './graphql/playground-query'
         resolvers: {
           DateTime: DateTimeResolver,
           EmailAddress: EmailAddressResolver,
-          UnsignedInt: UnsignedIntResolver,
-          JSONObject: GraphQLJSONObject
+          UnsignedInt: UnsignedIntResolver
         },
         logger,
         includeStacktraceInErrorResponses: configService.get<string>('NODE_ENV') !== 'production',

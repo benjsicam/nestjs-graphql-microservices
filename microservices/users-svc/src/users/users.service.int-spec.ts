@@ -34,48 +34,48 @@ describe('UsersService (PostgreSQL)', () => {
   it('pages forward and backward through ordered results', async () => {
     const names = (page) => page.edges.map(({ node }) => node.name)
 
-    const first = await service.find({ order: [['name', 'DESC']], limit: 2 })
+    const first = await service.findMany({ orderBy: [{ name: 'desc' }], take: 2 })
     expect(names(first)).toEqual(['eve', 'dave'])
     expect(first.pageInfo).toEqual(expect.objectContaining({ hasNextPage: true, hasPreviousPage: false }))
 
-    const second = await service.find({ order: [['name', 'DESC']], limit: 2, after: first.pageInfo.endCursor })
+    const second = await service.findMany({ orderBy: [{ name: 'desc' }], take: 2, after: first.pageInfo.endCursor })
     expect(names(second)).toEqual(['carol', 'bob'])
 
-    const last = await service.find({ order: [['name', 'DESC']], limit: 2, after: second.pageInfo.endCursor })
+    const last = await service.findMany({ orderBy: [{ name: 'desc' }], take: 2, after: second.pageInfo.endCursor })
     expect(names(last)).toEqual(['alice'])
     expect(last.pageInfo.hasNextPage).toBe(false)
 
-    const back = await service.find({ order: [['name', 'DESC']], limit: 2, before: second.pageInfo.startCursor })
+    const back = await service.findMany({ orderBy: [{ name: 'desc' }], take: 2, before: second.pageInfo.startCursor })
     expect(names(back)).toEqual(['eve', 'dave'])
     expect(back.pageInfo.hasPreviousPage).toBe(false)
   })
 
-  it('filters with the gateway operator dialect', async () => {
-    await expect(service.count({ where: { name: { _iLike: 'ALICE' } } })).resolves.toBe(1)
-    await expect(service.count({ where: { name: { _iLike: '%A%' } } })).resolves.toBe(3)
-    await expect(service.count({ where: { _or: [{ age: { _gte: 23 } }, { name: 'alice' }] } })).resolves.toBe(3)
-    await expect(service.count({ where: { age: { _between: [21, 22] } } })).resolves.toBe(2)
+  it('filters with Prisma where inputs', async () => {
+    await expect(service.count({ where: { name: { equals: 'ALICE', mode: 'insensitive' } } })).resolves.toBe(1)
+    await expect(service.count({ where: { name: { contains: 'A', mode: 'insensitive' } } })).resolves.toBe(3)
+    await expect(service.count({ where: { OR: [{ age: { gte: 23 } }, { name: 'alice' }] } })).resolves.toBe(3)
+    await expect(service.count({ where: { age: { gte: 21, lte: 22 } } })).resolves.toBe(2)
   })
 
-  it('selects attributes and returns ISO dates', async () => {
-    const user = await service.findOne({ where: { email: 'bob@example.com' } })
+  it('selects fields and returns ISO dates', async () => {
+    const user = await service.findFirst({ where: { email: 'bob@example.com' } })
 
     expect(user.createdAt).toMatch(/^\d{4}-\d{2}-\d{2}T/)
 
-    const partial = await service.findOne({ attributes: ['id', 'name'], where: { id: user.id } })
+    const partial = await service.findFirst({ select: { id: true, name: true }, where: { id: user.id } })
     expect(partial).toEqual({ id: user.id, name: 'bob' })
   })
 
   it('updates records and bumps the version', async () => {
-    const user = await service.findOne({ where: { name: 'carol' } })
+    const user = await service.findFirst({ where: { name: 'carol' } })
     const updated = await service.update(user.id, { age: 99 })
 
     expect(updated).toEqual(expect.objectContaining({ age: 99, version: user.version + 1 }))
-    await expect(service.findById(user.id)).resolves.toEqual(expect.objectContaining({ age: 99 }))
+    await expect(service.findUnique(user.id)).resolves.toEqual(expect.objectContaining({ age: 99 }))
   })
 
   it('deletes matching records only', async () => {
-    await expect(service.destroy({ where: { name: { _in: ['alice', 'bob'] } } })).resolves.toBe(2)
+    await expect(service.deleteMany({ where: { name: { in: ['alice', 'bob'] } } })).resolves.toBe(2)
     await expect(service.count()).resolves.toBe(3)
   })
 })

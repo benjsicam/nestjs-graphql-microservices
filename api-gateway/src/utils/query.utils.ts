@@ -1,47 +1,73 @@
-import { isEmpty, isNil, merge } from 'lodash'
+import { isEmpty, isNil } from 'lodash'
 import { Injectable } from '@nestjs/common'
 
 import { IQuery } from '../commons/commons.interface'
 
+type WhereInput = Record<string, any>
+
+/** One of the GraphQL `*OrderByInput` objects: field names mapped to `asc` or `desc`. */
+type OrderByInput = object
+
+export interface IConnectionArgs {
+  first?: number
+  last?: number
+  before?: string
+  after?: string
+}
+
+/**
+ * Builds the Prisma query arguments that the gateway sends to the microservices.
+ */
 @Injectable()
 export class QueryUtils {
-  async getFilters(filterBy: Record<string, any>): Promise<Record<string, any>> {
-    const queryFilters = { where: {} }
-
-    if (!isEmpty(filterBy)) Object.assign(queryFilters.where, filterBy)
-
-    return queryFilters
+  /**
+   * The filter behind the `q` argument: a case-insensitive substring match on one field.
+   */
+  search(field: string, q?: string): WhereInput | undefined {
+    return isEmpty(q) ? undefined : { [field]: { contains: q, mode: 'insensitive' } }
   }
 
-  async getOrder(orderBy: string): Promise<IQuery> {
-    const queryOrder: IQuery = {}
+  /**
+   * Combines where inputs with AND, skipping empty ones, and encodes the result for gRPC.
+   * Scoping conditions (such as the current user's id) stay in force whatever the client's `where` says.
+   */
+  where(...conditions: (WhereInput | undefined | null)[]): string | undefined {
+    const present = conditions.filter((condition) => !isEmpty(condition))
 
-    if (!isEmpty(orderBy)) {
-      if (orderBy.trim().charAt(0) === '-') {
-        Object.assign(queryOrder, { orderBy: [orderBy.trim().substr(1), 'DESC'] })
-      } else {
-        Object.assign(queryOrder, { orderBy: [orderBy.trim(), 'ASC'] })
-      }
-    }
+    if (present.length === 0) return undefined
 
-    return queryOrder
+    return JSON.stringify(present.length === 1 ? present[0] : { AND: present })
   }
 
-  async getCursor(first: number, last: number, before: string, after: string): Promise<IQuery> {
-    const queryCursor: IQuery = {}
+  /**
+   * Encodes an orderBy list for gRPC. Prisma takes one field per object, so
+   * `[{ name: asc, age: desc }]` becomes `[{ name: 'asc' }, { age: 'desc' }]`.
+   */
+  orderBy(orderBy?: OrderByInput[] | null): string | undefined {
+    const list = (orderBy || []).flatMap((order) =>
+      Object.entries(order)
+        .filter(([, direction]) => !isNil(direction))
+        .map(([field, direction]) => ({ [field]: direction }))
+    )
 
-    if (!isNil(first)) Object.assign(queryCursor, { limit: first })
-
-    if (!isEmpty(after)) {
-      Object.assign(queryCursor, { after, limit: first })
-    } else if (!isEmpty(before)) {
-      Object.assign(queryCursor, { before, limit: last })
-    }
-
-    return queryCursor
+    return list.length > 0 ? JSON.stringify(list) : undefined
   }
 
-  async buildQuery(filterBy: Record<string, any>, orderBy: string, first: number, last: number, before: string, after: string): Promise<IQuery> {
-    return merge({}, await this.getFilters(filterBy), await this.getOrder(orderBy), await this.getCursor(first, last, before, after))
+  /**
+   * Turns Relay connection arguments into a page: `first` records after `after`, or `last` records before `before`.
+   */
+  page({ first, last, before, after }: IConnectionArgs): Pick<IQuery, 'take' | 'before' | 'after'> {
+    if (!isEmpty(after)) return { take: first ?? undefined, after }
+
+    if (!isEmpty(before)) return { take: last ?? undefined, before }
+
+    return { take: first ?? undefined }
+  }
+
+  /**
+   * The arguments of a `findMany` call for a connection field.
+   */
+  findMany(where: (WhereInput | undefined | null)[], orderBy: OrderByInput[] | undefined | null, connection: IConnectionArgs): IQuery {
+    return { where: this.where(...where), orderBy: this.orderBy(orderBy), ...this.page(connection) }
   }
 }

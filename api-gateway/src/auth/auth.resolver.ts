@@ -62,7 +62,7 @@ export class AuthResolver implements OnModuleInit {
     const { res } = context
 
     const user: any = await lastValueFrom(
-      this.usersService.findOne({
+      this.usersService.findFirst({
         where: JSON.stringify({ email: data.email })
       })
     )

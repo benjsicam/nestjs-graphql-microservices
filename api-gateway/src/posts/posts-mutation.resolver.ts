@@ -75,7 +75,7 @@ export class PostsMutationResolver implements OnModuleInit {
   @UseGuards(GqlAuthGuard)
   async deletePost(@CurrentUser() user: User, @Args('id') id: string): Promise<DeletePostPayload> {
     return lastValueFrom(
-      this.postsService.destroy({
+      this.postsService.deleteMany({
         where: JSON.stringify({ id, author: user.id })
       })
     )

@@ -164,13 +164,13 @@ describe('API gateway (end to end)', () => {
     ])('rejects a login with an %s', async (_, email, password) => {
       await signupAndLogin()
 
-      users.findOne = jest.fn().mockImplementation((query) => (JSON.parse(query.where).email === 'jane@example.com' ? of(users.rows[0]) : of({})))
+      users.findFirst = jest.fn().mockImplementation((query) => (JSON.parse(query.where).email === 'jane@example.com' ? of(users.rows[0]) : of({})))
 
       const { body } = await gql('mutation($data: LoginUserInput!) { login(data: $data) { user { id } } }', { data: { email, password } })
 
       expect(body.errors[0].message).toBe('Unable to login')
 
-      users.findOne = FakeService.prototype.findOne.bind(users)
+      users.findFirst = FakeService.prototype.findFirst.bind(users)
     })
 
     it('rejects anonymous calls to protected fields', async () => {
@@ -184,13 +184,19 @@ describe('API gateway (end to end)', () => {
     it('queries users with search, filters and pagination', async () => {
       const { user, cookie } = await signupAndLogin()
 
-      const list = await gql('query($q: String) { users(q: $q, first: 5, orderBy: "-createdAt") { edges { node { id name } } pageInfo { hasNextPage } } userCount(q: $q) }', { q: 'jane' }, cookie)
+      const list = await gql(
+        'query($q: String, $where: UserWhereInput) { users(q: $q, where: $where, first: 5, orderBy: [{ createdAt: desc }]) { edges { node { id name } } pageInfo { hasNextPage } } userCount(q: $q, where: $where) }',
+        { q: 'JAN', where: { email: { equals: 'jane@example.com' } } },
+        cookie
+      )
 
       expect(list.body.data.users.edges).toEqual([{ node: { id: user.id, name: 'Jane' } }])
       expect(list.body.data.userCount).toBe(1)
-      expect(users.calls.find(({ method }) => method === 'find').args[0]).toEqual(
-        expect.objectContaining({ orderBy: ['createdAt', 'DESC'], limit: 5, where: JSON.stringify({ name: { _iLike: 'jane' } }) })
-      )
+      expect(users.calls.find(({ method }) => method === 'findMany').args[0]).toEqual({
+        where: JSON.stringify({ AND: [{ name: { contains: 'JAN', mode: 'insensitive' } }, { email: { equals: 'jane@example.com' } }] }),
+        orderBy: JSON.stringify([{ createdAt: 'desc' }]),
+        take: 5
+      })
 
       const single = await gql('query($id: ID!) { user(id: $id) { email } }', { id: user.id }, cookie)
       expect(single.body.data.user.email).toBe('jane@example.com')
@@ -309,6 +315,10 @@ describe('API gateway (end to end)', () => {
         cookie
       )
       expect(unfiltered.body.data.commentCount).toBe(1)
+
+      // A client's where input is combined with the scoping condition, so it can't widen myPosts to other authors.
+      const escape = await gql('{ myPosts(where: { author: { equals: "someone-else" } }) { edges { node { id } } } }', {}, cookie)
+      expect(escape.body.data.myPosts.edges).toHaveLength(0)
 
       const updatedPost = await gql(
         'mutation($id: ID!, $data: UpdatePostInput!) { updatePost(id: $id, data: $data) { post { title version } } }',

@@ -13,10 +13,11 @@ CREATE TABLE "posts" (
 );
 
 -- CreateIndex
-CREATE INDEX "post_title" ON "posts"("title");
+CREATE INDEX "posts_title_idx" ON "posts"("title");
 
 -- CreateIndex
-CREATE INDEX "post_published" ON "posts"("published");
+CREATE INDEX "posts_published_idx" ON "posts"("published");
 
 -- CreateIndex
-CREATE INDEX "post_author" ON "posts"("author");
+CREATE INDEX "posts_author_idx" ON "posts"("author");
+

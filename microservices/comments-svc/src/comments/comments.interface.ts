@@ -1,5 +1,7 @@
+import { Prisma } from '../generated/prisma/client'
+import { IConnection } from '../commons/cursor-pagination.interface'
+import { IFindFirstArgs, IFindManyArgs, IWhereArgs } from '../commons/query-args.interface'
 import { CommentDto } from './comment.dto'
-import { IFindAndPaginateOptions, IFindAndPaginateResult, IFindOptions } from '../commons/find-and-paginate.interface'
 
 export interface ICommentUpdateInput {
   id: string
@@ -7,11 +9,11 @@ export interface ICommentUpdateInput {
 }
 
 export interface ICommentsService {
-  find(query?: IFindAndPaginateOptions): Promise<IFindAndPaginateResult<CommentDto>>
-  findById(id: string): Promise<CommentDto | null>
-  findOne(query?: IFindOptions): Promise<CommentDto | null>
-  count(query?: IFindOptions): Promise<number>
+  findMany(args?: IFindManyArgs<Prisma.CommentWhereInput>): Promise<IConnection<CommentDto>>
+  findUnique(id: string): Promise<CommentDto | null>
+  findFirst(args?: IFindFirstArgs<Prisma.CommentWhereInput>): Promise<CommentDto | null>
+  count(args?: IWhereArgs<Prisma.CommentWhereInput>): Promise<number>
   create(comment: CommentDto): Promise<CommentDto>
   update(id: string, comment: CommentDto): Promise<CommentDto>
-  destroy(query?: IFindOptions): Promise<number>
+  deleteMany(args: IWhereArgs<Prisma.CommentWhereInput>): Promise<number>
 }

@@ -36,7 +36,7 @@ export class CommentsTypeResolver implements OnModuleInit {
   @ResolveField('author')
   async getAuthor(@Parent() comment: CommentDto): Promise<User> {
     return lastValueFrom(
-      this.usersService.findById({
+      this.usersService.findUnique({
         id: comment.author
       })
     )
@@ -45,7 +45,7 @@ export class CommentsTypeResolver implements OnModuleInit {
   @ResolveField('post')
   async getPost(@Parent() comment: CommentDto): Promise<Post> {
     return lastValueFrom(
-      this.postsService.findById({
+      this.postsService.findUnique({
         id: comment.post
       })
     )

@@ -3,12 +3,11 @@ import { lastValueFrom } from 'rxjs'
 import { ClientGrpcProxy } from '@nestjs/microservices'
 import { Resolver, Args, Parent, ResolveField } from '@nestjs/graphql'
 
-import { isEmpty, merge } from 'lodash'
 import { PinoLogger } from 'nestjs-pino'
 
 import { ICommentsService } from '../comments/comments.interface'
 import { IPostsService } from '../posts/posts.interface'
-import { CommentsConnection, User, PostsConnection } from '../graphql/typings'
+import { CommentsConnection, User, PostsConnection, CommentOrderByInput, CommentWhereInput, PostOrderByInput, PostWhereInput } from '../graphql/typings'
 
 import { QueryUtils } from '../utils/query.utils'
 
@@ -45,21 +44,10 @@ export class UsersTypeResolver implements OnModuleInit {
     @Args('last') last: number,
     @Args('before') before: string,
     @Args('after') after: string,
-    @Args('filterBy') filterBy: any,
-    @Args('orderBy') orderBy: string
+    @Args('where') where: PostWhereInput,
+    @Args('orderBy') orderBy: PostOrderByInput[]
   ): Promise<PostsConnection> {
-    const query = { where: { author: user.id } }
-
-    if (!isEmpty(q)) merge(query, { where: { title: { _iLike: q } } })
-
-    merge(query, await this.queryUtils.buildQuery(filterBy, orderBy, first, last, before, after))
-
-    return lastValueFrom(
-      this.postsService.find({
-        ...query,
-        where: JSON.stringify(query.where)
-      })
-    )
+    return lastValueFrom(this.postsService.findMany(this.queryUtils.findMany([{ author: user.id }, this.queryUtils.search('title', q), where], orderBy, { first, last, before, after })))
   }
 
   @ResolveField('comments')
@@ -70,20 +58,9 @@ export class UsersTypeResolver implements OnModuleInit {
     @Args('last') last: number,
     @Args('before') before: string,
     @Args('after') after: string,
-    @Args('filterBy') filterBy: any,
-    @Args('orderBy') orderBy: string
+    @Args('where') where: CommentWhereInput,
+    @Args('orderBy') orderBy: CommentOrderByInput[]
   ): Promise<CommentsConnection> {
-    const query = { where: { author: user.id } }
-
-    if (!isEmpty(q)) merge(query, { where: { text: { _iLike: q } } })
-
-    merge(query, await this.queryUtils.buildQuery(filterBy, orderBy, first, last, before, after))
-
-    return lastValueFrom(
-      this.commentsService.find({
-        ...query,
-        where: JSON.stringify(query.where)
-      })
-    )
+    return lastValueFrom(this.commentsService.findMany(this.queryUtils.findMany([{ author: user.id }, this.queryUtils.search('text', q), where], orderBy, { first, last, before, after })))
   }
 }

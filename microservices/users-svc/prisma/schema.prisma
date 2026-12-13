@@ -1,6 +1,5 @@
 // Prisma schema for the users microservice.
-// Column names follow the snake_case layout created by the previous Sequelize models,
-// so an existing database can be baselined with `prisma migrate resolve --applied 0_init`.
+// Tables and columns are snake_case in PostgreSQL and camelCase in Prisma Client.
 
 generator client {
   provider             = "prisma-client"
@@ -30,7 +29,7 @@ model User {
   /// Optimistic-locking version, incremented on every update.
   version   Int      @default(0)
 
-  @@index([name], map: "user_name")
-  @@index([email], map: "user_email")
+  @@index([name])
+  @@index([email])
   @@map("users")
 }

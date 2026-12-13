@@ -6,11 +6,17 @@ message Id {
   string id = 1;
 }
 
+// Prisma query arguments.
 message Query {
+  // Fields to return, as in Prisma's `select`. All fields when empty.
   repeated string select = 1;
+  // A JSON-encoded Prisma where input, e.g. {"name":{"contains":"jane","mode":"insensitive"}}.
   string where = 2;
-  repeated string orderBy = 3;
-  int32 limit = 4;
+  // A JSON-encoded Prisma orderBy input, e.g. [{"createdAt":"desc"}].
+  string orderBy = 3;
+  // The page size for findMany. 25 when zero.
+  int32 take = 4;
+  // Cursors from PageInfo, to page backward from `before` or forward from `after`.
   string before = 5;
   string after = 6;
 }

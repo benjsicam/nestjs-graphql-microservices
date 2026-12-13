@@ -4,10 +4,11 @@ import { Injectable } from '@nestjs/common'
 import { Prisma } from '../generated/prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 import { ICommentsService } from './comments.interface'
-import { IFindAndPaginateOptions, IFindAndPaginateResult, IFindOptions } from '../commons/find-and-paginate.interface'
+import { IConnection } from '../commons/cursor-pagination.interface'
+import { IFindFirstArgs, IFindManyArgs, IWhereArgs } from '../commons/query-args.interface'
 import { paginate } from '../commons/cursor-pagination'
-import { toPrismaOrderBy, toPrismaSelect, toPrismaWhere } from '../commons/prisma-query'
-import { notFound, requireWhere } from '../commons/rpc-errors'
+import { requireWhere } from '../commons/query-args'
+import { notFound } from '../commons/rpc-errors'
 import { serialize } from '../commons/serialize'
 
 import { CommentDto } from './comment.dto'
@@ -25,57 +26,45 @@ export class CommentsService implements ICommentsService {
     logger.setContext(CommentsService.name)
   }
 
-  async find(query: IFindAndPaginateOptions = {}): Promise<IFindAndPaginateResult<CommentDto>> {
-    this.logger.info('CommentsService#findAll.call %o', query)
+  async findMany(args: IFindManyArgs<Prisma.CommentWhereInput> = {}): Promise<IConnection<CommentDto>> {
+    this.logger.info('CommentsService#findMany.call %o', args)
 
-    const { edges, pageInfo } = await paginate(this.prisma.comment, {
-      where: toPrismaWhere(query.where),
-      select: toPrismaSelect(query.attributes),
-      orderBy: toPrismaOrderBy(query.order),
-      limit: query.limit,
-      before: query.before,
-      after: query.after
-    })
+    const { edges, pageInfo } = await paginate(this.prisma.comment, args)
 
-    const result: IFindAndPaginateResult<CommentDto> = {
+    const result: IConnection<CommentDto> = {
       pageInfo,
       edges: edges.map(({ node, cursor }) => ({ node: serialize(node), cursor }))
     }
 
-    this.logger.info('CommentsService#findAll.result %o', result)
+    this.logger.info('CommentsService#findMany.result %o', result)
 
     return result
   }
 
-  async findById(id: string): Promise<CommentDto | null> {
-    this.logger.info('CommentsService#findById.call %o', id)
+  async findUnique(id: string): Promise<CommentDto | null> {
+    this.logger.info('CommentsService#findUnique.call %o', id)
 
     const result = serialize(await this.prisma.comment.findUnique({ where: { id } }))
 
-    this.logger.info('CommentsService#findById.result %o', result)
+    this.logger.info('CommentsService#findUnique.result %o', result)
 
     return result
   }
 
-  async findOne(query: IFindOptions = {}): Promise<CommentDto | null> {
-    this.logger.info('CommentsService#findOne.call %o', query)
+  async findFirst({ where, select }: IFindFirstArgs<Prisma.CommentWhereInput> = {}): Promise<CommentDto | null> {
+    this.logger.info('CommentsService#findFirst.call %o', { where, select })
 
-    const result = serialize(
-      await this.prisma.comment.findFirst({
-        where: toPrismaWhere(query.where),
-        select: toPrismaSelect(query.attributes)
-      })
-    )
+    const result = serialize(await this.prisma.comment.findFirst({ where, select }))
 
-    this.logger.info('CommentsService#findOne.result %o', result)
+    this.logger.info('CommentsService#findFirst.result %o', result)
 
     return result
   }
 
-  async count(query: IFindOptions = {}): Promise<number> {
-    this.logger.info('CommentsService#count.call %o', query)
+  async count({ where }: IWhereArgs<Prisma.CommentWhereInput> = {}): Promise<number> {
+    this.logger.info('CommentsService#count.call %o', where)
 
-    const result: number = await this.prisma.comment.count({ where: toPrismaWhere(query.where) })
+    const result: number = await this.prisma.comment.count({ where })
 
     this.logger.info('CommentsService#count.result %o', result)
 
@@ -111,12 +100,12 @@ export class CommentsService implements ICommentsService {
     return result
   }
 
-  async destroy(query: IFindOptions = {}): Promise<number> {
-    this.logger.info('CommentsService#destroy.call %o', query)
+  async deleteMany({ where }: IWhereArgs<Prisma.CommentWhereInput>): Promise<number> {
+    this.logger.info('CommentsService#deleteMany.call %o', where)
 
-    const { count } = await this.prisma.comment.deleteMany({ where: toPrismaWhere(requireWhere(query.where)) })
+    const { count } = await this.prisma.comment.deleteMany({ where: requireWhere(where) })
 
-    this.logger.info('CommentsService#destroy.result %o', count)
+    this.logger.info('CommentsService#deleteMany.result %o', count)
 
     return count
   }

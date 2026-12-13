@@ -74,7 +74,7 @@ export class CommentsMutationResolver implements OnModuleInit {
   @UseGuards(GqlAuthGuard)
   async deleteComment(@CurrentUser() user: User, @Args('id') id: string): Promise<DeleteCommentPayload> {
     return lastValueFrom(
-      this.commentsService.destroy({
+      this.commentsService.deleteMany({
         where: JSON.stringify({ id, author: user.id })
       })
     )

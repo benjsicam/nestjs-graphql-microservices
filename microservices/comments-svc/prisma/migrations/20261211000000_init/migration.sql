@@ -12,7 +12,8 @@ CREATE TABLE "comments" (
 );
 
 -- CreateIndex
-CREATE INDEX "comment_author" ON "comments"("author");
+CREATE INDEX "comments_author_idx" ON "comments"("author");
 
 -- CreateIndex
-CREATE INDEX "comment_post" ON "comments"("post");
+CREATE INDEX "comments_post_idx" ON "comments"("post");
+

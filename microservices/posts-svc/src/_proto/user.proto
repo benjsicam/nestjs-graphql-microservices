@@ -38,11 +38,11 @@ message FindUsersPayload {
 }
 
 service UsersService {
-  rpc find (commons.Query) returns (FindUsersPayload) {}
-  rpc findById (commons.Id) returns (User) {}
-  rpc findOne (commons.Query) returns (User) {}
+  rpc findMany (commons.Query) returns (FindUsersPayload) {}
+  rpc findUnique (commons.Id) returns (User) {}
+  rpc findFirst (commons.Query) returns (User) {}
   rpc count (commons.Query) returns (commons.Count) {}
   rpc create (CreateUserInput) returns (User) {}
   rpc update (UpdateUserInput) returns (User) {}
-  rpc destroy (commons.Query) returns (commons.Count) {}
+  rpc deleteMany (commons.Query) returns (commons.Count) {}
 }

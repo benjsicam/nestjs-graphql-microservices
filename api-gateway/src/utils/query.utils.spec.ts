@@ -5,34 +5,77 @@ import { QueryUtils } from './query.utils'
 describe('QueryUtils', () => {
   const utils = new QueryUtils()
 
-  it('builds filters', async () => {
-    const filterBy = { author: faker.string.uuid() }
+  describe('search', () => {
+    it('matches a substring, ignoring case', () => {
+      expect(utils.search('name', 'jane')).toEqual({ name: { contains: 'jane', mode: 'insensitive' } })
+    })
 
-    await expect(utils.getFilters(filterBy)).resolves.toEqual({ where: filterBy })
-    await expect(utils.getFilters(undefined)).resolves.toEqual({ where: {} })
+    it.each([undefined, ''])('is empty for %p', (q) => {
+      expect(utils.search('name', q)).toBeUndefined()
+    })
   })
 
-  it('builds ascending and descending order', async () => {
-    await expect(utils.getOrder('createdAt')).resolves.toEqual({ orderBy: ['createdAt', 'ASC'] })
-    await expect(utils.getOrder(' -createdAt ')).resolves.toEqual({ orderBy: ['createdAt', 'DESC'] })
-    await expect(utils.getOrder('')).resolves.toEqual({})
+  describe('where', () => {
+    it('is empty without conditions', () => {
+      expect(utils.where()).toBeUndefined()
+      expect(utils.where(undefined, null, {})).toBeUndefined()
+    })
+
+    it('sends a single condition as it is', () => {
+      const author = faker.string.uuid()
+
+      expect(utils.where({ author }, undefined)).toBe(JSON.stringify({ author }))
+    })
+
+    it('combines several conditions with AND', () => {
+      const author = faker.string.uuid()
+      const where = { OR: [{ author: { equals: 'someone-else' } }] }
+
+      expect(JSON.parse(utils.where({ author }, { title: { contains: 'x' } }, where))).toEqual({ AND: [{ author }, { title: { contains: 'x' } }, where] })
+    })
   })
 
-  it('builds cursors', async () => {
+  describe('orderBy', () => {
+    it('splits multi-field objects into one field per object', () => {
+      expect(
+        utils.orderBy([
+          { name: 'asc', age: 'desc' },
+          { createdAt: 'desc', updatedAt: null }
+        ])
+      ).toBe(JSON.stringify([{ name: 'asc' }, { age: 'desc' }, { createdAt: 'desc' }]))
+    })
+
+    it.each([[undefined], [null], [[]], [[{}]]])('is empty for %p', (orderBy) => {
+      expect(utils.orderBy(orderBy)).toBeUndefined()
+    })
+  })
+
+  describe('page', () => {
     const cursor = faker.string.alphanumeric(16)
 
-    await expect(utils.getCursor(10, undefined, undefined, undefined)).resolves.toEqual({ limit: 10 })
-    await expect(utils.getCursor(10, undefined, undefined, cursor)).resolves.toEqual({ limit: 10, after: cursor })
-    await expect(utils.getCursor(undefined, 5, cursor, undefined)).resolves.toEqual({ limit: 5, before: cursor })
+    it('takes the first records', () => {
+      expect(utils.page({ first: 10 })).toEqual({ take: 10 })
+      expect(utils.page({ first: null })).toEqual({ take: undefined })
+    })
+
+    it('takes the first records after a cursor', () => {
+      expect(utils.page({ first: 10, last: 3, after: cursor })).toEqual({ take: 10, after: cursor })
+      expect(utils.page({ after: cursor })).toEqual({ take: undefined, after: cursor })
+    })
+
+    it('takes the last records before a cursor', () => {
+      expect(utils.page({ first: 10, last: 5, before: cursor })).toEqual({ take: 5, before: cursor })
+      expect(utils.page({ before: cursor })).toEqual({ take: undefined, before: cursor })
+    })
   })
 
-  it('merges everything into a single query', async () => {
+  it('builds findMany arguments', () => {
     const author = faker.string.uuid()
 
-    await expect(utils.buildQuery({ author }, '-title', 20, undefined, undefined, undefined)).resolves.toEqual({
-      where: { author },
-      orderBy: ['title', 'DESC'],
-      limit: 20
+    expect(utils.findMany([{ author }, utils.search('title', 'x')], [{ title: 'desc' }], { first: 20 })).toEqual({
+      where: JSON.stringify({ AND: [{ author }, { title: { contains: 'x', mode: 'insensitive' } }] }),
+      orderBy: JSON.stringify([{ title: 'desc' }]),
+      take: 20
     })
   })
 })

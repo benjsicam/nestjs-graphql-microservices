@@ -37,30 +37,30 @@ describe('CommentsService (PostgreSQL)', () => {
   it('pages through the comments of a post in creation order', async () => {
     const texts = (page) => page.edges.map(({ node }) => node.text)
 
-    const first = await service.find({ where: { post }, order: [['createdAt', 'ASC']], limit: 3 })
+    const first = await service.findMany({ where: { post }, orderBy: [{ createdAt: 'asc' }], take: 3 })
     expect(texts(first)).toEqual(['first', 'second', 'third'])
     expect(first.pageInfo.hasNextPage).toBe(true)
 
-    const second = await service.find({ where: { post }, order: [['createdAt', 'ASC']], limit: 3, after: first.pageInfo.endCursor })
+    const second = await service.findMany({ where: { post }, orderBy: [{ createdAt: 'asc' }], take: 3, after: first.pageInfo.endCursor })
     expect(texts(second)).toEqual(['fourth'])
     expect(second.pageInfo.hasNextPage).toBe(false)
   })
 
-  it('filters with the gateway operator dialect', async () => {
+  it('filters with Prisma where inputs', async () => {
     await expect(service.count({ where: { author } })).resolves.toBe(2)
-    await expect(service.count({ where: { text: { _iLike: '%TH' } } })).resolves.toBe(2)
-    await expect(service.count({ where: { post, text: { _notIn: ['first'] } } })).resolves.toBe(3)
+    await expect(service.count({ where: { text: { endsWith: 'TH', mode: 'insensitive' } } })).resolves.toBe(2)
+    await expect(service.count({ where: { post, text: { notIn: ['first'] } } })).resolves.toBe(3)
   })
 
   it('updates records and bumps the version', async () => {
-    const comment = await service.findOne({ where: { text: 'third' } })
+    const comment = await service.findFirst({ where: { text: 'third' } })
     const updated = await service.update(comment.id, { text: 'edited' })
 
     expect(updated).toEqual(expect.objectContaining({ text: 'edited', version: 1 }))
   })
 
   it('deletes matching records only', async () => {
-    await expect(service.destroy({ where: { post } })).resolves.toBe(4)
+    await expect(service.deleteMany({ where: { post } })).resolves.toBe(4)
     await expect(service.count()).resolves.toBe(1)
   })
 })

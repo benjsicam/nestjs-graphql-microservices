@@ -36,33 +36,33 @@ describe('PostsService (PostgreSQL)', () => {
   it('pages forward and backward through ordered results', async () => {
     const titles = (page) => page.edges.map(({ node }) => node.title)
 
-    const first = await service.find({ order: [['title', 'DESC']], limit: 2 })
+    const first = await service.findMany({ orderBy: [{ title: 'desc' }], take: 2 })
     expect(titles(first)).toEqual(['echo', 'delta'])
 
-    const second = await service.find({ order: [['title', 'DESC']], limit: 2, after: first.pageInfo.endCursor })
+    const second = await service.findMany({ orderBy: [{ title: 'desc' }], take: 2, after: first.pageInfo.endCursor })
     expect(titles(second)).toEqual(['charlie', 'bravo'])
 
-    const back = await service.find({ order: [['title', 'DESC']], limit: 2, before: second.pageInfo.startCursor })
+    const back = await service.findMany({ orderBy: [{ title: 'desc' }], take: 2, before: second.pageInfo.startCursor })
     expect(titles(back)).toEqual(['echo', 'delta'])
     expect(back.pageInfo.hasPreviousPage).toBe(false)
   })
 
-  it('filters with the gateway operator dialect', async () => {
+  it('filters with Prisma where inputs', async () => {
     await expect(service.count({ where: { author } })).resolves.toBe(3)
-    await expect(service.count({ where: { title: { _iLike: 'ALPHA' } } })).resolves.toBe(1)
+    await expect(service.count({ where: { title: { equals: 'ALPHA', mode: 'insensitive' } } })).resolves.toBe(1)
     await expect(service.count({ where: { published: true, author } })).resolves.toBe(2)
-    await expect(service.count({ where: { _or: [{ title: { _startsWith: 'd' } }, { title: { _endsWith: 'o' } }] } })).resolves.toBe(3)
+    await expect(service.count({ where: { OR: [{ title: { startsWith: 'd' } }, { title: { endsWith: 'o' } }] } })).resolves.toBe(3)
   })
 
   it('updates records and bumps the version', async () => {
-    const post = await service.findOne({ where: { title: 'charlie' } })
+    const post = await service.findFirst({ where: { title: 'charlie' } })
     const updated = await service.update(post.id, { published: false, body: 'edited' })
 
     expect(updated).toEqual(expect.objectContaining({ published: false, body: 'edited', version: 1 }))
   })
 
   it('deletes matching records only', async () => {
-    await expect(service.destroy({ where: { author } })).resolves.toBe(3)
+    await expect(service.deleteMany({ where: { author } })).resolves.toBe(3)
     await expect(service.count()).resolves.toBe(2)
   })
 })

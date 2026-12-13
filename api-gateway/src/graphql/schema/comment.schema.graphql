@@ -36,3 +36,26 @@ input CreateCommentInput {
 input UpdateCommentInput {
   text: String
 }
+
+input CommentWhereInput {
+  AND: [CommentWhereInput!]
+  OR: [CommentWhereInput!]
+  NOT: [CommentWhereInput!]
+  id: UuidFilter
+  text: StringFilter
+  author: UuidFilter
+  post: UuidFilter
+  createdAt: DateTimeFilter
+  updatedAt: DateTimeFilter
+  version: IntFilter
+}
+
+input CommentOrderByInput {
+  id: SortOrder
+  text: SortOrder
+  author: SortOrder
+  post: SortOrder
+  createdAt: SortOrder
+  updatedAt: SortOrder
+  version: SortOrder
+}

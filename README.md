@@ -108,12 +108,29 @@ You must install the following on your local machine:
 1. Node.js (v24.9 or later; Jest needs it to load the ESM-only NestJS 12 packages)
 2. Docker
 3. Docker Compose
+4. GNU Make (preinstalled on macOS and most Linux distributions; on Windows, use WSL)
 
 ### Running
 
-1. On the Terminal, go into the project's root folder (`cd /project/root/folder`) and execute `npm start`. The start script will install all npm dependencies for all projects, lint the code, transpile the code, build the artifacts (Docker images) and run all of them via `docker-compose`.
+1. On the Terminal, go into the project's root folder (`cd /project/root/folder`) and execute `make start` (or `npm start`, which calls it). It will install all npm dependencies for all projects, lint the code, transpile the code, build the artifacts (Docker images) and run all of them via Docker Compose.
 
-2. Once the start script is done, the GraphQL API and the Apollo Sandbox will be running on [http://localhost:3000](http://localhost:3000). Subscriptions use the `graphql-ws` protocol on the same endpoint.
+2. Once it is done, the GraphQL API and the Apollo Sandbox will be running on [http://localhost:3000](http://localhost:3000). Subscriptions use the `graphql-ws` protocol on the same endpoint.
+
+### Make targets
+
+The root `Makefile` holds the project-wide tasks. Run `make help` to list them. The root `package.json` scripts call the same targets.
+
+| Target | npm script | What it does |
+| --- | --- | --- |
+| `make install` | `npm run install` | Installs npm dependencies in the gateway and every microservice |
+| `make lint` | `npm run lint` | Lints every package and fixes what ESLint can fix |
+| `make build` | `npm run build` | Copies the shared `.proto` files into every package and compiles it |
+| `make docker-build` | `npm run docker:build` | Builds the Docker images |
+| `make docker-start` | `npm run docker:start` | Starts all containers with Docker Compose |
+| `make docker-teardown` | `npm run docker:teardown` | Stops and removes the containers |
+| `make start` | `npm start` | Runs install, lint, build, docker-build and docker-start in order |
+| `make proto-docs` | `npm run docs:proto-gen` | Generates `docs/proto/docs.md` from the `.proto` files |
+| `make jwt-secret` | `npm run jwt:secret` | Prints a random secret for the `JWT_*_SECRET` variables |
 
 ## Roadmap
 

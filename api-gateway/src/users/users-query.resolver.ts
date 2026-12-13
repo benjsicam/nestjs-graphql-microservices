@@ -10,11 +10,12 @@ import { UserCountArgs, UsersArgs } from './user.args'
 import { QueryUtils } from '../utils/query.utils'
 import { GqlAuthGuard } from '../auth/gql-auth.guard'
 import { CurrentUser } from '../auth/user.decorator'
+import { USERS_SERVICE_CLIENT, USERS_SERVICE } from './users.constants'
 
 @Resolver(() => User)
 export class UsersQueryResolver implements OnModuleInit {
   constructor(
-    @Inject('UsersServiceClient')
+    @Inject(USERS_SERVICE_CLIENT)
     private readonly usersServiceClient: ClientGrpcProxy,
 
     private readonly queryUtils: QueryUtils
@@ -23,7 +24,7 @@ export class UsersQueryResolver implements OnModuleInit {
   private usersService: IUsersService
 
   onModuleInit(): void {
-    this.usersService = this.usersServiceClient.getService<IUsersService>('UsersService')
+    this.usersService = this.usersServiceClient.getService<IUsersService>(USERS_SERVICE)
   }
 
   @Query(() => UsersConnection, { name: 'users', nullable: true })

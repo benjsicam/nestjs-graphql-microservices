@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config'
 import { renderGraphiQL } from 'graphql-yoga'
 
 import { CSRF_HEADER } from './security'
+import { ENV, NODE_ENVS } from '../commons/env.constants'
 
 /**
  * GraphiQL on /graphiql, outside production, where introspection is off. The sample operations are in
@@ -23,7 +24,7 @@ export class GraphiQLController {
   @Get()
   @Header('content-type', 'text/html; charset=utf-8')
   render(): string {
-    if (this.configService.get<string>('NODE_ENV') === 'production') throw new NotFoundException()
+    if (this.configService.get<string>(ENV.NODE_ENV) === NODE_ENVS.PRODUCTION) throw new NotFoundException()
 
     return this.page
   }

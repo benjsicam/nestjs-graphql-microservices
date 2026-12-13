@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common'
 import Redis from 'ioredis'
 
 import { REDIS } from '../redis/redis.module'
+import { REFRESH_SESSION_KEY_PREFIX } from './auth.constants'
 
 // Moves a session to its next token, only if the token presented is its current one. Any other token of the session
 // is one that was already used: a copy, possibly stolen, so the whole session is revoked.
@@ -38,6 +39,6 @@ export class RefreshSessions {
   }
 
   private key(session: string): string {
-    return `refresh:${session}`
+    return `${REFRESH_SESSION_KEY_PREFIX}:${session}`
   }
 }

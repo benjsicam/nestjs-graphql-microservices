@@ -7,7 +7,7 @@ import { IUsersService } from './users.interface'
 import { User, UserPayload, DeleteAccountPayload } from './user.model'
 import { UpdateProfileInput, UpdateEmailInput, UpdatePasswordInput } from './user.inputs'
 
-import { userInputError } from '../graphql/errors'
+import { userInputError, ERROR_MESSAGES } from '../graphql/errors'
 import { PasswordUtils } from '../utils/password.utils'
 import { AuthCookies } from '../auth/auth-cookies'
 import { AuthService } from '../auth/auth.service'
@@ -16,11 +16,12 @@ import { GqlAuthGuard } from '../auth/gql-auth.guard'
 import { RateLimiter } from '../auth/rate-limiter'
 import { CurrentUser } from '../auth/user.decorator'
 import { Mailer } from '../mailer/mailer'
+import { USERS_SERVICE_CLIENT, USERS_SERVICE } from './users.constants'
 
 @Resolver()
 export class UsersMutationResolver implements OnModuleInit {
   constructor(
-    @Inject('UsersServiceClient')
+    @Inject(USERS_SERVICE_CLIENT)
     private readonly usersServiceClient: ClientGrpcProxy,
 
     private readonly passwordUtils: PasswordUtils,
@@ -39,7 +40,7 @@ export class UsersMutationResolver implements OnModuleInit {
   private usersService: IUsersService
 
   onModuleInit(): void {
-    this.usersService = this.usersServiceClient.getService<IUsersService>('UsersService')
+    this.usersService = this.usersServiceClient.getService<IUsersService>(USERS_SERVICE)
   }
 
   @Mutation(() => UserPayload)
@@ -72,7 +73,7 @@ export class UsersMutationResolver implements OnModuleInit {
     // The password first, so that only the account's owner learns whether an email is taken
     const isSame: boolean = await this.isCurrentPassword(user, data.currentPassword)
 
-    if (!isSame) throw userInputError('Error updating email. Kindly check the email or password provided')
+    if (!isSame) throw userInputError(ERROR_MESSAGES.UPDATE_EMAIL_FAILED)
 
     const { count } = await lastValueFrom(
       this.usersService.count({
@@ -80,7 +81,7 @@ export class UsersMutationResolver implements OnModuleInit {
       })
     )
 
-    if (count >= 1) throw userInputError('Email taken')
+    if (count >= 1) throw userInputError(ERROR_MESSAGES.EMAIL_TAKEN)
 
     const previousEmail = user.email
     const updatedUser: User = await lastValueFrom(
@@ -112,7 +113,7 @@ export class UsersMutationResolver implements OnModuleInit {
     const isConfirmed: boolean = data.newPassword === data.confirmPassword
 
     if (!isSame || !isConfirmed) {
-      throw userInputError('Error updating password. Kindly check your passwords.')
+      throw userInputError(ERROR_MESSAGES.UPDATE_PASSWORD_FAILED)
     }
 
     const password: string = await this.passwordUtils.hash(data.newPassword)

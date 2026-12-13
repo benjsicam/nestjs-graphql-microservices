@@ -7,6 +7,14 @@ import { IHealthService, IReadiness } from './health.interface'
 
 export const HEALTH_CLIENTS = 'HealthCheckClients'
 
+/** The proto package of the standard gRPC health service, and the service. */
+export const HEALTH_PACKAGE = 'grpc.health.v1'
+export const HEALTH_SERVICE = 'Health'
+
+/** The routes of the liveness and readiness probes. */
+export const LIVENESS_PATH = 'healthz'
+export const READINESS_PATH = 'readyz'
+
 /**
  * HTTP health endpoints for docker compose and Kubernetes.
  *
@@ -27,15 +35,15 @@ export class HealthController implements OnModuleInit {
   }
 
   onModuleInit(): void {
-    this.services = Object.fromEntries(Object.entries(this.clients).map(([name, client]) => [name, client.getService<IHealthService>('Health')]))
+    this.services = Object.fromEntries(Object.entries(this.clients).map(([name, client]) => [name, client.getService<IHealthService>(HEALTH_SERVICE)]))
   }
 
-  @Get('healthz')
+  @Get(LIVENESS_PATH)
   healthz(): { status: 'ok' } {
     return { status: 'ok' }
   }
 
-  @Get('readyz')
+  @Get(READINESS_PATH)
   async readyz(): Promise<IReadiness> {
     const entries = await Promise.all(
       Object.entries(this.services).map(async ([name, service]) => {

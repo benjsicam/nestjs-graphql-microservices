@@ -12,6 +12,8 @@ import { UtilsModule } from '../utils/utils.module'
 import { grpcChannelOptions } from '../grpc/client-options'
 import { LoadersModule } from '../loaders/loaders.module'
 import { CommonsModule } from '../commons/commons.module'
+import { ENV } from '../commons/env.constants'
+import { COMMENTS_SERVICE_CLIENT, COMMENT_PACKAGE } from './comments.constants'
 
 @Module({
   imports: [ConfigModule, CommonsModule, UtilsModule, forwardRef(() => LoadersModule)],
@@ -21,13 +23,13 @@ import { CommonsModule } from '../commons/commons.module'
     CommentsMutationResolver,
     CommentsSubscriptionResolver,
     {
-      provide: 'CommentsServiceClient',
+      provide: COMMENTS_SERVICE_CLIENT,
       useFactory: (configService: ConfigService): ClientGrpcProxy => {
         return ClientProxyFactory.create({
           transport: Transport.GRPC,
           options: {
-            url: configService.get<string>('COMMENTS_SVC_URL'),
-            package: 'comment',
+            url: configService.get<string>(ENV.COMMENTS_SVC_URL),
+            package: COMMENT_PACKAGE,
             protoPath: join(__dirname, '../_proto/comment.proto'),
             loader: {
               keepCase: true,
@@ -35,13 +37,13 @@ import { CommonsModule } from '../commons/commons.module'
               oneofs: true,
               arrays: true
             },
-            channelOptions: grpcChannelOptions(configService.get<string>('GRPC_TIMEOUT_MS'))
+            channelOptions: grpcChannelOptions(configService.get<string>(ENV.GRPC_TIMEOUT_MS))
           }
         })
       },
       inject: [ConfigService]
     }
   ],
-  exports: ['CommentsServiceClient']
+  exports: [COMMENTS_SERVICE_CLIENT]
 })
 export class CommentsModule {}

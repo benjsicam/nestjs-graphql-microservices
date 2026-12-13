@@ -1,7 +1,7 @@
 import { Inject, Injectable, OnModuleInit } from '@nestjs/common'
 import { ClientGrpcProxy } from '@nestjs/microservices'
 import DataLoader from 'dataloader'
-import { GraphQLResolveInfo } from 'graphql'
+import { GraphQLResolveInfo, OperationTypeNode } from 'graphql'
 import { lastValueFrom, Observable } from 'rxjs'
 
 import { IQuery } from '../commons/commons.interface'
@@ -13,6 +13,9 @@ import { IPostsService } from '../posts/posts.interface'
 import { User } from '../users/user.model'
 import { IUsersService } from '../users/users.interface'
 import { MAX_PAGE_SIZE } from '../utils/query.utils'
+import { USERS_SERVICE_CLIENT, USERS_SERVICE } from '../users/users.constants'
+import { POSTS_SERVICE_CLIENT, POSTS_SERVICE } from '../posts/posts.constants'
+import { COMMENTS_SERVICE_CLIENT, COMMENTS_SERVICE } from '../comments/comments.constants'
 
 /**
  * The most keys one call to a microservice loads: the records of one page of a connection field, which is at most
@@ -58,12 +61,12 @@ export class OperationLoaders {
 
   /** The posts of many parents, such as the posts of many authors (`field` is author), all with the same query. */
   postsBy(field: 'author', query: IQuery): DataLoader<string, PostsConnection> {
-    return this.connection('posts', field, query, (values) => lastValueFrom(this.services.posts.findManyBatch({ query, field, values })))
+    return this.connection(POSTS_SERVICE, field, query, (values) => lastValueFrom(this.services.posts.findManyBatch({ query, field, values })))
   }
 
   /** The comments of many parents, such as the comments of many posts (`field` is post), all with the same query. */
   commentsBy(field: 'author' | 'post', query: IQuery): DataLoader<string, CommentsConnection> {
-    return this.connection('comments', field, query, (values) => lastValueFrom(this.services.comments.findManyBatch({ query, field, values })))
+    return this.connection(COMMENTS_SERVICE, field, query, (values) => lastValueFrom(this.services.comments.findManyBatch({ query, field, values })))
   }
 
   private connection<T>(name: string, field: string, query: IQuery, load: (values: string[]) => Promise<{ results: T[] }>): DataLoader<string, T> {
@@ -88,9 +91,9 @@ const scopeOf = (context: object, info: GraphQLResolveInfo): { scope: object; ke
   const { operation } = info.operation
 
   // Graphql-js executes each event of a subscription with the event as the root value
-  if (operation === 'subscription') return { scope: typeof info.rootValue === 'object' && info.rootValue !== null ? info.rootValue : {}, key: '' }
+  if (operation === OperationTypeNode.SUBSCRIPTION) return { scope: typeof info.rootValue === 'object' && info.rootValue !== null ? info.rootValue : {}, key: '' }
 
-  if (operation === 'mutation') {
+  if (operation === OperationTypeNode.MUTATION) {
     let path = info.path
 
     while (path.prev) path = path.prev
@@ -109,13 +112,13 @@ const scopeOf = (context: object, info: GraphQLResolveInfo): { scope: object; ke
 @Injectable()
 export class DataLoaders implements OnModuleInit {
   constructor(
-    @Inject('UsersServiceClient')
+    @Inject(USERS_SERVICE_CLIENT)
     private readonly usersServiceClient: ClientGrpcProxy,
 
-    @Inject('PostsServiceClient')
+    @Inject(POSTS_SERVICE_CLIENT)
     private readonly postsServiceClient: ClientGrpcProxy,
 
-    @Inject('CommentsServiceClient')
+    @Inject(COMMENTS_SERVICE_CLIENT)
     private readonly commentsServiceClient: ClientGrpcProxy
   ) {}
 
@@ -125,9 +128,9 @@ export class DataLoaders implements OnModuleInit {
 
   onModuleInit(): void {
     this.services = {
-      users: this.usersServiceClient.getService<IUsersService>('UsersService'),
-      posts: this.postsServiceClient.getService<IPostsService>('PostsService'),
-      comments: this.commentsServiceClient.getService<ICommentsService>('CommentsService')
+      users: this.usersServiceClient.getService<IUsersService>(USERS_SERVICE),
+      posts: this.postsServiceClient.getService<IPostsService>(POSTS_SERVICE),
+      comments: this.commentsServiceClient.getService<ICommentsService>(COMMENTS_SERVICE)
     }
   }
 

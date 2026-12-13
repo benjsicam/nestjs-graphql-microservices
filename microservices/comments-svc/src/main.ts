@@ -6,13 +6,15 @@ import { Logger } from 'nestjs-pino'
 
 import { AppModule } from './app.module'
 import { exitOnFatal, handleProcessErrors } from './logging/process-handlers'
+import { COMMENT_PACKAGE } from './comments/comments.constants'
+import { HEALTH_PACKAGE } from './health/health.controller'
 
 async function main() {
   const app = await NestFactory.createMicroservice<MicroserviceOptions>(AppModule, {
     transport: Transport.GRPC,
     options: {
       url: `${process.env.GRPC_HOST}:${process.env.GRPC_PORT}`,
-      package: ['comment', 'grpc.health.v1'],
+      package: [COMMENT_PACKAGE, HEALTH_PACKAGE],
       protoPath: [join(__dirname, './_proto/comment.proto'), join(__dirname, './_proto/health.proto')],
       loader: {
         keepCase: true,

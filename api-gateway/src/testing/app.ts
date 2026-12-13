@@ -12,8 +12,13 @@ import { of } from 'rxjs'
 import { AppModule } from '../app.module'
 import { createAdapter, setupApp } from '../app.setup'
 import { HEALTH_CLIENTS } from '../health/health.controller'
-import { REDIS } from '../redis/redis.module'
+import { REDIS, REDIS_KEY_PREFIX } from '../redis/redis.module'
 import { FakeService, fakeClient } from './fake-backend'
+import { USERS_SERVICE_CLIENT } from '../users/users.constants'
+import { POSTS_SERVICE_CLIENT } from '../posts/posts.constants'
+import { COMMENTS_SERVICE_CLIENT } from '../comments/comments.constants'
+import { MAILER_SERVICE_CLIENT } from '../mailer/mailer.constants'
+import { PUB_SUB_SERVICE } from '../commons/commons.module'
 
 export interface TestApp {
   app: NestFastifyApplication
@@ -56,18 +61,18 @@ export const startApp = async (env: Record<string, string> = {}): Promise<TestAp
   const health = { users: vi.fn(), posts: vi.fn() }
   const mailer = { send: vi.fn(() => of({ isSent: true })) }
   // In memory, and running the Lua scripts. Instances share their data, so a test file flushes it between tests.
-  const redis: Redis = new RedisMock({ keyPrefix: 'gateway:' })
+  const redis: Redis = new RedisMock({ keyPrefix: REDIS_KEY_PREFIX })
 
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
-    .overrideProvider('UsersServiceClient')
+    .overrideProvider(USERS_SERVICE_CLIENT)
     .useValue(fakeClient(users))
-    .overrideProvider('PostsServiceClient')
+    .overrideProvider(POSTS_SERVICE_CLIENT)
     .useValue(fakeClient(posts))
-    .overrideProvider('CommentsServiceClient')
+    .overrideProvider(COMMENTS_SERVICE_CLIENT)
     .useValue(fakeClient(comments))
-    .overrideProvider('MailerServiceClient')
+    .overrideProvider(MAILER_SERVICE_CLIENT)
     .useValue(fakeClient(mailer))
-    .overrideProvider('PubSubService')
+    .overrideProvider(PUB_SUB_SERVICE)
     .useValue(new PubSub())
     .overrideProvider(REDIS)
     .useValue(redis)

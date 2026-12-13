@@ -2,7 +2,8 @@ import { isEmpty, isNil } from 'lodash'
 import { Injectable } from '@nestjs/common'
 
 import { IQuery } from '../commons/commons.interface'
-import { userInputError } from '../graphql/errors'
+import { userInputError, ERROR_MESSAGES } from '../graphql/errors'
+import { QueryMode } from '../commons/commons.inputs'
 
 /** The most records one connection field returns. Without `first` or `last`, the microservices return 25. */
 export const MAX_PAGE_SIZE = 100
@@ -28,7 +29,7 @@ export class QueryUtils {
    * The filter behind the `q` argument: a case-insensitive substring match on one field.
    */
   search(field: string, q?: string): WhereInput | undefined {
-    return isEmpty(q) ? undefined : { [field]: { contains: q, mode: 'insensitive' } }
+    return isEmpty(q) ? undefined : { [field]: { contains: q, mode: QueryMode.insensitive } }
   }
 
   /**
@@ -62,7 +63,7 @@ export class QueryUtils {
    */
   page({ first, last, before, after }: IConnectionArgs): Pick<IQuery, 'take' | 'before' | 'after'> {
     for (const size of [first, last]) {
-      if (!isNil(size) && (size < 1 || size > MAX_PAGE_SIZE)) throw userInputError(`first and last must be between 1 and ${MAX_PAGE_SIZE}.`)
+      if (!isNil(size) && (size < 1 || size > MAX_PAGE_SIZE)) throw userInputError(ERROR_MESSAGES.PAGE_SIZE_OUT_OF_RANGE(MAX_PAGE_SIZE))
     }
 
     if (!isEmpty(after)) return { take: first ?? undefined, after }

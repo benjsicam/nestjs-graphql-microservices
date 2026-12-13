@@ -5,12 +5,14 @@ import { LoggerOptions, stdTimeFunctions } from 'pino'
 import { Options } from 'pino-http'
 
 import { currentRequestId } from './request-context'
+import { NODE_ENVS } from '../commons/env.constants'
+import { LIVENESS_PATH, READINESS_PATH } from '../health/health.controller'
 
 /** The name of the service, in every log line. */
 export const SERVICE_NAME = 'api-gateway'
 
 /** Paths whose requests are not logged: the probes call them every few seconds. */
-export const UNLOGGED_PATHS = ['/healthz', '/readyz']
+export const UNLOGGED_PATHS = [`/${LIVENESS_PATH}`, `/${READINESS_PATH}`]
 
 const LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']
 
@@ -45,7 +47,7 @@ export const logLevel = (env: Env): string => {
 }
 
 /** Human-readable logs for a developer's terminal (LOG_FORMAT=pretty, the default in development); JSON otherwise. */
-export const isPretty = (env: Env): boolean => (env.LOG_FORMAT ? env.LOG_FORMAT === 'pretty' : env.NODE_ENV === 'development')
+export const isPretty = (env: Env): boolean => (env.LOG_FORMAT ? env.LOG_FORMAT === 'pretty' : env.NODE_ENV === NODE_ENVS.DEVELOPMENT)
 
 /**
  * The options of the service's logger: one JSON object per line on stdout, for the platform to collect, with the

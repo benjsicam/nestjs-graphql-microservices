@@ -1,5 +1,6 @@
 import { status } from '@grpc/grpc-js'
 import { RpcException } from '@nestjs/microservices'
+import { ERROR_MESSAGES } from './error-messages'
 
 /** The statuses of errors the caller made (rather than the service), which are logged as warnings, without a stack. */
 export const CLIENT_ERRORS: ReadonlySet<status> = new Set([status.CANCELLED, status.INVALID_ARGUMENT, status.NOT_FOUND, status.ALREADY_EXISTS, status.PERMISSION_DENIED, status.FAILED_PRECONDITION, status.ABORTED, status.OUT_OF_RANGE, status.UNAUTHENTICATED])
@@ -15,5 +16,5 @@ export const codeOf = (exception: RpcException): status => (exception.getError()
  * itself is logged, see RpcLoggingInterceptor).
  */
 export function toRpcError(error: unknown): RpcException {
-  return error instanceof RpcException ? error : new RpcException({ code: status.INTERNAL, message: 'Internal error.' })
+  return error instanceof RpcException ? error : new RpcException({ code: status.INTERNAL, message: ERROR_MESSAGES.INTERNAL_ERROR })
 }

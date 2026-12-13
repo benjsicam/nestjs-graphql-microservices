@@ -9,17 +9,19 @@ import { notFound } from '../commons/rpc-errors'
 import { toFindManyArgs, toSelect, toWhere } from '../commons/query-args'
 
 import { UserDto } from './user.dto'
+import { USERS_SERVICE } from './users.constants'
+import { RPC_METHODS } from '../commons/grpc.constants'
 
 @Controller()
 export class UsersController {
-  constructor(@Inject('UsersService') private readonly service: IUsersService) {}
+  constructor(@Inject(USERS_SERVICE) private readonly service: IUsersService) {}
 
-  @GrpcMethod('UsersService', 'findMany')
+  @GrpcMethod(USERS_SERVICE, RPC_METHODS.FIND_MANY)
   async findMany(query: IQuery): Promise<IConnection<UserDto>> {
     return this.service.findMany(toFindManyArgs(query))
   }
 
-  @GrpcMethod('UsersService', 'findUnique')
+  @GrpcMethod(USERS_SERVICE, RPC_METHODS.FIND_UNIQUE)
   async findUnique({ id }: Iid): Promise<UserDto> {
     const result = await this.service.findUnique(id)
 
@@ -28,7 +30,7 @@ export class UsersController {
     return result
   }
 
-  @GrpcMethod('UsersService', 'findFirst')
+  @GrpcMethod(USERS_SERVICE, RPC_METHODS.FIND_FIRST)
   async findFirst(query: IQuery): Promise<UserDto> {
     const result = await this.service.findFirst({
       select: toSelect(query.select),
@@ -40,24 +42,24 @@ export class UsersController {
     return result
   }
 
-  @GrpcMethod('UsersService', 'count')
+  @GrpcMethod(USERS_SERVICE, RPC_METHODS.COUNT)
   async count(query: IQuery): Promise<ICount> {
     const count: number = await this.service.count({ where: toWhere(query.where) })
 
     return { count }
   }
 
-  @GrpcMethod('UsersService', 'create')
+  @GrpcMethod(USERS_SERVICE, RPC_METHODS.CREATE)
   async create(data: UserDto): Promise<UserDto> {
     return this.service.create(data)
   }
 
-  @GrpcMethod('UsersService', 'update')
+  @GrpcMethod(USERS_SERVICE, RPC_METHODS.UPDATE)
   async update({ id, data }: { id: string; data: UserDto }): Promise<UserDto> {
     return this.service.update(id, data)
   }
 
-  @GrpcMethod('UsersService', 'deleteMany')
+  @GrpcMethod(USERS_SERVICE, RPC_METHODS.DELETE_MANY)
   async deleteMany(query: IQuery): Promise<ICount> {
     const count: number = await this.service.deleteMany({ where: toWhere(query.where) })
 

@@ -2,6 +2,7 @@ import { join } from 'path'
 
 import { MailerOptions } from '@nestjs-modules/mailer'
 import { PugAdapter } from '@nestjs-modules/mailer/dist/adapters/pug.adapter'
+import { NODE_ENVS } from './commons/env.constants'
 
 export type Env = Record<string, string | undefined>
 
@@ -34,7 +35,7 @@ export const mailOptions = (env: Env): MailerOptions => {
       dir: join(__dirname, 'templates'),
       adapter: new PugAdapter(),
       // Compiled once per template in production, read again each time elsewhere so that edits show up
-      options: { cache: env.NODE_ENV === 'production' }
+      options: { cache: env.NODE_ENV === NODE_ENVS.PRODUCTION }
     }
   }
 }

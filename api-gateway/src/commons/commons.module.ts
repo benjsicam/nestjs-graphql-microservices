@@ -3,6 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config'
 
 import Redis, { RedisOptions } from 'ioredis'
 import { RedisPubSub } from 'graphql-redis-subscriptions'
+import { ENV } from './env.constants'
 
 export const PUB_SUB_SERVICE = 'PubSubService'
 
@@ -13,10 +14,10 @@ export const PUB_SUB_SERVICE = 'PubSubService'
       provide: PUB_SUB_SERVICE,
       useFactory: async (configService: ConfigService): Promise<RedisPubSub> => {
         const redisOptions: RedisOptions = {
-          host: configService.get<string>('REDIS_HOST'),
-          port: configService.get<number>('REDIS_PORT'),
-          password: configService.get<string>('REDIS_PASSWORD'),
-          keyPrefix: configService.get<string>('NODE_ENV'),
+          host: configService.get<string>(ENV.REDIS_HOST),
+          port: configService.get<number>(ENV.REDIS_PORT),
+          password: configService.get<string>(ENV.REDIS_PASSWORD),
+          keyPrefix: configService.get<string>(ENV.NODE_ENV),
           lazyConnect: true
         }
 

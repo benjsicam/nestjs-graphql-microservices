@@ -6,6 +6,8 @@ import Redis from 'ioredis'
 import { PinoLogger } from 'nestjs-pino'
 
 import { REDIS } from '../redis/redis.module'
+import { RATE_LIMIT_KEY_PREFIX } from './auth.constants'
+import { ERROR_CODES, ERROR_MESSAGES } from '../graphql/errors'
 
 export interface RateLimit {
   /** Requests allowed in a window */
@@ -56,8 +58,8 @@ export const accountKey = (email: string): string => createHash('sha256').update
  * exists. The HTTP status is 429, with Retry-After.
  */
 export const tooManyRequestsError = (retryAfter: number): GraphQLError =>
-  new GraphQLError('Too many attempts. Try again later.', {
-    extensions: { code: 'TOO_MANY_REQUESTS', retryAfter, http: { status: 429, headers: { 'retry-after': String(retryAfter) } } }
+  new GraphQLError(ERROR_MESSAGES.TOO_MANY_ATTEMPTS, {
+    extensions: { code: ERROR_CODES.TOO_MANY_REQUESTS, retryAfter, http: { status: 429, headers: { 'retry-after': String(retryAfter) } } }
   })
 
 @Injectable()
@@ -74,7 +76,7 @@ export class RateLimiter {
     const results = await Promise.all(
       hits.map(async ([name, key]) => {
         const { limit, windowMs } = RATE_LIMITS[name]
-        const [count, ttl] = (await this.redis.eval(HIT, 1, `ratelimit:${name}:${key}`, windowMs)) as [number, number]
+        const [count, ttl] = (await this.redis.eval(HIT, 1, `${RATE_LIMIT_KEY_PREFIX}:${name}:${key}`, windowMs)) as [number, number]
 
         if (count <= limit) return 0
 
@@ -92,6 +94,6 @@ export class RateLimiter {
 
   /** Clears a count, such as an account's failed logins once it logs in. */
   async reset(name: RateLimitName, key: string): Promise<void> {
-    await this.redis.del(`ratelimit:${name}:${key}`)
+    await this.redis.del(`${RATE_LIMIT_KEY_PREFIX}:${name}:${key}`)
   }
 }

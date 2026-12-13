@@ -3,6 +3,8 @@ import { ConfigService } from '@nestjs/config'
 import { PinoLogger } from 'nestjs-pino'
 
 import Redis from 'ioredis'
+import { ENV } from '../commons/env.constants'
+import { ERROR_MESSAGES } from '../commons/error-messages'
 
 /** The Redis client of the read cache, apart from any other Redis the application uses. */
 export const CACHE_REDIS = 'CacheRedisClient'
@@ -28,8 +30,8 @@ const KEY_VERSION = 'v1'
 /** A write that must invalidate cached records, and cannot because the cache cannot be reached. */
 export class CacheUnavailableError extends Error {
   constructor() {
-    super('The cache is unavailable.')
-    this.name = 'CacheUnavailableError'
+    super(ERROR_MESSAGES.CACHE_UNAVAILABLE)
+    this.name = CacheUnavailableError.name
   }
 }
 
@@ -52,7 +54,7 @@ export class EntityCache {
   ) {
     logger.setContext(EntityCache.name)
 
-    this.ttlMs = (Number(configService.get<string>('CACHE_TTL_SECONDS')) || DEFAULT_TTL_SECONDS) * 1000
+    this.ttlMs = (Number(configService.get<string>(ENV.CACHE_TTL_SECONDS)) || DEFAULT_TTL_SECONDS) * 1000
   }
 
   /**

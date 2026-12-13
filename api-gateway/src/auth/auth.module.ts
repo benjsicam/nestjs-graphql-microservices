@@ -17,9 +17,11 @@ import { MailerModule } from '../mailer/mailer.module'
 import { UsersModule } from '../users/users.module'
 import { UtilsModule } from '../utils/utils.module'
 import { RedisModule } from '../redis/redis.module'
+import { ENV } from '../commons/env.constants'
+import { JWT_ACCESS_TOKEN_SERVICE, JWT_REFRESH_TOKEN_SERVICE, JWT_STRATEGY, JWT_EXPIRES_IN } from './auth.constants'
 
 @Module({
-  imports: [ConfigModule, UtilsModule, RedisModule, PassportModule.register({ defaultStrategy: 'jwt' }), MailerModule, forwardRef(() => UsersModule)],
+  imports: [ConfigModule, UtilsModule, RedisModule, PassportModule.register({ defaultStrategy: JWT_STRATEGY }), MailerModule, forwardRef(() => UsersModule)],
   providers: [
     AuthService,
     JwtStrategy,
@@ -31,29 +33,29 @@ import { RedisModule } from '../redis/redis.module'
     PasswordResets,
     AuthCookies,
     {
-      provide: 'JwtAccessTokenService',
+      provide: JWT_ACCESS_TOKEN_SERVICE,
       inject: [ConfigService],
       useFactory: (configService: ConfigService): JwtService => {
         return new JwtService({
-          secret: configService.get<string>('JWT_ACCESSTOKEN_SECRET'),
+          secret: configService.get<string>(ENV.JWT_ACCESSTOKEN_SECRET),
           signOptions: {
-            audience: configService.get<string>('JWT_AUDIENCE'),
-            issuer: configService.get<string>('JWT_ISSUER'),
-            expiresIn: '30min'
+            audience: configService.get<string>(ENV.JWT_AUDIENCE),
+            issuer: configService.get<string>(ENV.JWT_ISSUER),
+            expiresIn: JWT_EXPIRES_IN
           }
         })
       }
     },
     {
-      provide: 'JwtRefreshTokenService',
+      provide: JWT_REFRESH_TOKEN_SERVICE,
       inject: [ConfigService],
       useFactory: (configService: ConfigService): JwtService => {
         return new JwtService({
-          secret: configService.get<string>('JWT_REFRESHTOKEN_SECRET'),
+          secret: configService.get<string>(ENV.JWT_REFRESHTOKEN_SECRET),
           signOptions: {
-            audience: configService.get<string>('JWT_AUDIENCE'),
-            issuer: configService.get<string>('JWT_ISSUER'),
-            expiresIn: '30min'
+            audience: configService.get<string>(ENV.JWT_AUDIENCE),
+            issuer: configService.get<string>(ENV.JWT_ISSUER),
+            expiresIn: JWT_EXPIRES_IN
           }
         })
       }

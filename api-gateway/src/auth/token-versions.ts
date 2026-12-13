@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common'
 import Redis from 'ioredis'
 
 import { REDIS } from '../redis/redis.module'
+import { TOKEN_VERSION_KEY_PREFIX } from './auth.constants'
 
 /**
  * A version per account, carried by its access and refresh tokens (the `ver` claim). Raising it makes every token
@@ -23,6 +24,6 @@ export class TokenVersions {
   }
 
   private key(userId: string): string {
-    return `token-version:${userId}`
+    return `${TOKEN_VERSION_KEY_PREFIX}:${userId}`
   }
 }

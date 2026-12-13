@@ -3,6 +3,15 @@ import { GrpcMethod } from '@nestjs/microservices'
 import { from, Observable } from 'rxjs'
 
 import { PrismaService } from '../prisma/prisma.service'
+import { USER_PACKAGE, USERS_SERVICE } from '../users/users.constants'
+
+/** The proto package of the standard gRPC health service, the service, and its methods. */
+export const HEALTH_PACKAGE = 'grpc.health.v1'
+export const HEALTH_SERVICE = 'Health'
+export const HEALTH_METHODS = {
+  CHECK: 'Check',
+  WATCH: 'Watch'
+} as const
 
 export type ServingStatus = 'UNKNOWN' | 'SERVING' | 'NOT_SERVING' | 'SERVICE_UNKNOWN'
 
@@ -25,11 +34,11 @@ export interface IHealthCheckResponse {
 export class HealthController {
   static readonly LIVENESS = 'liveness'
 
-  static readonly SERVICES = ['', 'user.UsersService']
+  static readonly SERVICES = ['', `${USER_PACKAGE}.${USERS_SERVICE}`]
 
   constructor(private readonly prisma: PrismaService) {}
 
-  @GrpcMethod('Health', 'Check')
+  @GrpcMethod(HEALTH_SERVICE, HEALTH_METHODS.CHECK)
   async check({ service = '' }: IHealthCheckRequest = {}): Promise<IHealthCheckResponse> {
     if (service === HealthController.LIVENESS) return { status: 'SERVING' }
 
@@ -38,7 +47,7 @@ export class HealthController {
     return { status: (await this.prisma.isHealthy()) ? 'SERVING' : 'NOT_SERVING' }
   }
 
-  @GrpcMethod('Health', 'Watch')
+  @GrpcMethod(HEALTH_SERVICE, HEALTH_METHODS.WATCH)
   watch(request: IHealthCheckRequest): Observable<IHealthCheckResponse> {
     return from(this.check(request))
   }

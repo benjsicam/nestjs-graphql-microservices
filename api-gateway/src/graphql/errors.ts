@@ -7,32 +7,57 @@ import { Logger } from 'pino'
 
 import { currentRequestId } from '../logging/request-context'
 
+/** The `extensions.code` of the errors clients see. */
+export const ERROR_CODES = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  BAD_USER_INPUT: 'BAD_USER_INPUT',
+  CONFLICT: 'CONFLICT',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  UNAUTHENTICATED: 'UNAUTHENTICATED'
+} as const
+
+/** The messages of the errors the gateway itself shows clients. */
+export const ERROR_MESSAGES = {
+  EMAIL_TAKEN: 'Email taken',
+  INVALID_RESET_LINK: 'This password reset link is invalid or has expired.',
+  LOGIN_FAILED: 'Unable to login',
+  PAGE_SIZE_OUT_OF_RANGE: (max: number): string => `first and last must be between 1 and ${max}.`,
+  PASSWORD_TOO_SHORT: 'Password must be at least 8 characters.',
+  RECORD_NOT_FOUND: 'Record not found.',
+  RESET_PASSWORD_FAILED: 'Error resetting password. Kindly check your passwords.',
+  TOO_MANY_ATTEMPTS: 'Too many attempts. Try again later.',
+  UPDATE_EMAIL_FAILED: 'Error updating email. Kindly check the email or password provided',
+  UPDATE_PASSWORD_FAILED: 'Error updating password. Kindly check your passwords.'
+} as const
+
 /**
  * The gRPC statuses the microservices answer for a client's mistake, with a message meant for the client (in the
  * error's `details`): an invalid where/orderBy or cursor, a record that does not exist, another user's record, a
  * duplicate, a related record that does not exist, a conflicting change.
  */
 const GRPC_CODES: Record<number, string> = {
-  [status.INVALID_ARGUMENT]: 'BAD_USER_INPUT',
-  [status.NOT_FOUND]: 'NOT_FOUND',
-  [status.PERMISSION_DENIED]: 'FORBIDDEN',
-  [status.ALREADY_EXISTS]: 'CONFLICT',
-  [status.FAILED_PRECONDITION]: 'BAD_USER_INPUT',
-  [status.ABORTED]: 'CONFLICT'
+  [status.INVALID_ARGUMENT]: ERROR_CODES.BAD_USER_INPUT,
+  [status.NOT_FOUND]: ERROR_CODES.NOT_FOUND,
+  [status.PERMISSION_DENIED]: ERROR_CODES.FORBIDDEN,
+  [status.ALREADY_EXISTS]: ERROR_CODES.CONFLICT,
+  [status.FAILED_PRECONDITION]: ERROR_CODES.BAD_USER_INPUT,
+  [status.ABORTED]: ERROR_CODES.CONFLICT
 }
 
 const HTTP_CODES: Record<number, string> = {
-  400: 'BAD_REQUEST',
-  401: 'UNAUTHENTICATED',
-  403: 'FORBIDDEN',
-  404: 'NOT_FOUND'
+  400: ERROR_CODES.BAD_REQUEST,
+  401: ERROR_CODES.UNAUTHENTICATED,
+  403: ERROR_CODES.FORBIDDEN,
+  404: ERROR_CODES.NOT_FOUND
 }
 
 /** An error caused by what the client sent, shown to it as is. */
-export const userInputError = (message: string): GraphQLError => new GraphQLError(message, { extensions: { code: 'BAD_USER_INPUT' } })
+export const userInputError = (message: string): GraphQLError => new GraphQLError(message, { extensions: { code: ERROR_CODES.BAD_USER_INPUT } })
 
 /** A record that does not exist, as the microservices' NOT_FOUND shows it to clients. */
-export const notFoundError = (): GraphQLError => new GraphQLError('Record not found.', { extensions: { code: 'NOT_FOUND' } })
+export const notFoundError = (): GraphQLError => new GraphQLError(ERROR_MESSAGES.RECORD_NOT_FOUND, { extensions: { code: ERROR_CODES.NOT_FOUND } })
 
 /** Whether an error is a microservice's answer that the record does not exist. */
 export const isNotFound = (error: unknown): boolean => (error as { code?: number } | undefined)?.code === status.NOT_FOUND
@@ -67,7 +92,7 @@ export const createMaskError =
     const original = error instanceof GraphQLError ? error.originalError : error
 
     if (original instanceof HttpException && original.getStatus() < 500) {
-      return exposed(error as GraphQLError, original.message, HTTP_CODES[original.getStatus()] ?? 'BAD_REQUEST')
+      return exposed(error as GraphQLError, original.message, HTTP_CODES[original.getStatus()] ?? ERROR_CODES.BAD_REQUEST)
     }
 
     const grpc = original as { code?: number; details?: string } | undefined

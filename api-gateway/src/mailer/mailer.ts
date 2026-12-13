@@ -4,6 +4,7 @@ import { PinoLogger } from 'nestjs-pino'
 import { lastValueFrom } from 'rxjs'
 
 import { IMailerService } from './mailer.interface'
+import { MAILER_SERVICE_CLIENT, MAILER_SERVICE } from './mailer.constants'
 
 /** The mails the gateway sends, with the data each template reads (see mailer-svc's templates). */
 export interface MailTemplates {
@@ -24,14 +25,14 @@ export class Mailer implements OnModuleInit {
   private service: IMailerService
 
   constructor(
-    @Inject('MailerServiceClient') private readonly client: ClientGrpcProxy,
+    @Inject(MAILER_SERVICE_CLIENT) private readonly client: ClientGrpcProxy,
     private readonly logger: PinoLogger
   ) {
     logger.setContext(Mailer.name)
   }
 
   onModuleInit(): void {
-    this.service = this.client.getService<IMailerService>('MailerService')
+    this.service = this.client.getService<IMailerService>(MAILER_SERVICE)
   }
 
   /**

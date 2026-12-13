@@ -5,7 +5,7 @@ import { compare, hash } from 'bcryptjs'
 import { isEmpty } from 'lodash'
 import { Injectable } from '@nestjs/common'
 
-import { userInputError } from '../graphql/errors'
+import { userInputError, ERROR_MESSAGES } from '../graphql/errors'
 
 @Injectable()
 export class PasswordUtils {
@@ -27,7 +27,7 @@ export class PasswordUtils {
 
   async hash(password: string): Promise<string> {
     if (isEmpty(password) || password.length < 8) {
-      throw userInputError('Password must be at least 8 characters.')
+      throw userInputError(ERROR_MESSAGES.PASSWORD_TOO_SHORT)
     }
 
     return hash(password, 10)

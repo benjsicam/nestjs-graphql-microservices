@@ -20,6 +20,7 @@ import { CSRF_HEADER } from './graphql/security'
 import { sentMails, startApp } from './testing/app'
 import { FakeService } from './testing/fake-backend'
 import { setCookies } from './testing/http'
+import { JWT_ACCESS_TOKEN_SERVICE, JWT_REFRESH_TOKEN_SERVICE } from './auth/auth.constants'
 
 describe('API gateway (end to end)', () => {
   let app: NestFastifyApplication
@@ -461,8 +462,8 @@ describe('API gateway (end to end)', () => {
     it('accepts tokens issued before token versions existed (version 0)', async () => {
       const { user } = await signupAndLogin()
 
-      const accessToken = app.get<JwtService>('JwtAccessTokenService', { strict: false }).sign({ user: user.id }, { subject: user.id })
-      const refreshToken = app.get<JwtService>('JwtRefreshTokenService', { strict: false }).sign({ user: user.email, fam: 'legacy' }, { subject: user.id, jwtid: 'legacy-token' })
+      const accessToken = app.get<JwtService>(JWT_ACCESS_TOKEN_SERVICE, { strict: false }).sign({ user: user.id }, { subject: user.id })
+      const refreshToken = app.get<JwtService>(JWT_REFRESH_TOKEN_SERVICE, { strict: false }).sign({ user: user.email, fam: 'legacy' }, { subject: user.id, jwtid: 'legacy-token' })
 
       await redis.set('refresh:legacy', 'legacy-token', 'PX', 60000)
 
@@ -473,7 +474,7 @@ describe('API gateway (end to end)', () => {
     it('refuses a refresh token without a session, such as one issued before sessions existed', async () => {
       const { user } = await signupAndLogin()
 
-      const legacy = app.get<JwtService>('JwtRefreshTokenService', { strict: false }).sign({ user: user.email }, { subject: user.id })
+      const legacy = app.get<JwtService>(JWT_REFRESH_TOKEN_SERVICE, { strict: false }).sign({ user: user.email }, { subject: user.id })
 
       const { body } = await gql(REFRESH, {}, `refresh-token=${legacy}`)
 

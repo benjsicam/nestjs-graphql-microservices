@@ -8,6 +8,12 @@ import { Logger } from 'nestjs-pino'
 import { AppModule } from './app.module'
 import { createAdapter, setupApp } from './app.setup'
 import { exitOnFatal, handleProcessErrors } from './logging/process-handlers'
+import { ENV } from './commons/env.constants'
+
+/** The address family of IPv6 interfaces, and the addresses that bind every interface. */
+const IPV6_FAMILY = 'IPv6'
+const ANY_IPV6 = '::'
+const ANY_IPV4 = '0.0.0.0'
 
 async function main() {
   // Nest's own startup lines go through the JSON logger too, once it exists
@@ -20,9 +26,9 @@ async function main() {
 
   // Bind every interface: "::" also takes IPv4, so probes for "localhost" answer whether it resolves to ::1 or
   // 127.0.0.1, but where IPv6 is disabled it cannot be bound at all, so fall back to "0.0.0.0" there
-  const hasIPv6 = Object.values(networkInterfaces()).some((addresses) => addresses?.some(({ family }) => family === 'IPv6'))
+  const hasIPv6 = Object.values(networkInterfaces()).some((addresses) => addresses?.some(({ family }) => family === IPV6_FAMILY))
 
-  return app.listen(configService.get<number>('GRAPHQL_PORT'), hasIPv6 ? '::' : '0.0.0.0')
+  return app.listen(configService.get<number>(ENV.GRAPHQL_PORT), hasIPv6 ? ANY_IPV6 : ANY_IPV4)
 }
 
 handleProcessErrors()

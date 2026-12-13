@@ -1,5 +1,6 @@
 import { OrderBy } from './query-args.interface'
 import { IConnection, IEdge } from './cursor-pagination.interface'
+import { ERROR_MESSAGES } from './error-messages'
 
 export const DEFAULT_PAGE_SIZE = 25
 
@@ -21,8 +22,8 @@ export interface IPaginateArgs {
 
 export class InvalidCursorError extends Error {
   constructor() {
-    super('Invalid cursor.')
-    this.name = 'InvalidCursorError'
+    super(ERROR_MESSAGES.INVALID_CURSOR)
+    this.name = InvalidCursorError.name
   }
 }
 

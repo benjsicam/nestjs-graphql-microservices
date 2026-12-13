@@ -2,6 +2,7 @@ import { isEmpty } from 'lodash'
 
 import { IQuery } from './commons.interface'
 import { IFindManyArgs, OrderBy } from './query-args.interface'
+import { ERROR_MESSAGES } from './error-messages'
 
 /**
  * Turns the `commons.Query` message into Prisma query arguments.
@@ -14,7 +15,7 @@ import { IFindManyArgs, OrderBy } from './query-args.interface'
 export class InvalidQueryError extends Error {
   constructor(message: string) {
     super(message)
-    this.name = 'InvalidQueryError'
+    this.name = InvalidQueryError.name
   }
 }
 
@@ -26,7 +27,7 @@ function parseJson(argument: string, json?: string): unknown {
   try {
     return JSON.parse(json)
   } catch {
-    throw new InvalidQueryError(`The ${argument} argument is not valid JSON.`)
+    throw new InvalidQueryError(ERROR_MESSAGES.INVALID_JSON(argument))
   }
 }
 
@@ -38,7 +39,7 @@ export function toWhere(json?: string): Record<string, any> | undefined {
 
   if (where === undefined) return undefined
 
-  if (!isPlainObject(where)) throw new InvalidQueryError('The where argument must be an object.')
+  if (!isPlainObject(where)) throw new InvalidQueryError(ERROR_MESSAGES.INVALID_WHERE)
 
   return where
 }
@@ -53,7 +54,7 @@ export function toOrderBy(json?: string): OrderBy[] | undefined {
 
   const list = Array.isArray(orderBy) ? orderBy : [orderBy]
 
-  if (!list.every(isPlainObject)) throw new InvalidQueryError('The orderBy argument must be an object or a list of objects.')
+  if (!list.every(isPlainObject)) throw new InvalidQueryError(ERROR_MESSAGES.INVALID_ORDER_BY)
 
   return list
 }
@@ -90,9 +91,9 @@ export const MAX_BATCH_SIZE = 100
  * the same query (search, filter, order and page) for each.
  */
 export function toBatchWheres(field: string, values: string[] = [], where?: Record<string, any>): Record<string, any>[] {
-  if (isEmpty(field)) throw new InvalidQueryError('The field argument is required.')
+  if (isEmpty(field)) throw new InvalidQueryError(ERROR_MESSAGES.FIELD_REQUIRED)
 
-  if (values.length > MAX_BATCH_SIZE) throw new InvalidQueryError(`A batch takes at most ${MAX_BATCH_SIZE} values.`)
+  if (values.length > MAX_BATCH_SIZE) throw new InvalidQueryError(ERROR_MESSAGES.BATCH_TOO_LARGE(MAX_BATCH_SIZE))
 
   return values.map((value) => (where ? { AND: [{ [field]: value }, where] } : { [field]: value }))
 }
@@ -101,7 +102,7 @@ export function toBatchWheres(field: string, values: string[] = [], where?: Reco
  * Guards `deleteMany`: without a filter it would delete every record.
  */
 export function requireWhere<Where extends Record<string, any>>(where: Where | undefined): Where {
-  if (isEmpty(where)) throw new InvalidQueryError('A where argument is required.')
+  if (isEmpty(where)) throw new InvalidQueryError(ERROR_MESSAGES.WHERE_REQUIRED)
 
   return where
 }

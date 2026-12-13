@@ -7,6 +7,11 @@ import Redis from 'ioredis'
 import { AppModule } from './app.module'
 import { HEALTH_CLIENTS } from './health/health.controller'
 import { REDIS } from './redis/redis.module'
+import { USERS_SERVICE_CLIENT } from './users/users.constants'
+import { POSTS_SERVICE_CLIENT } from './posts/posts.constants'
+import { COMMENTS_SERVICE_CLIENT } from './comments/comments.constants'
+import { MAILER_SERVICE_CLIENT } from './mailer/mailer.constants'
+import { PUB_SUB_SERVICE } from './commons/commons.module'
 
 describe('AppModule', () => {
   beforeAll(() => {
@@ -28,16 +33,16 @@ describe('AppModule', () => {
 
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile()
 
-    expect(moduleRef.get('UsersServiceClient').getService).toBeDefined()
-    expect(moduleRef.get('PostsServiceClient').getService).toBeDefined()
-    expect(moduleRef.get('CommentsServiceClient').getService).toBeDefined()
-    expect(moduleRef.get('MailerServiceClient', { strict: false }).getService).toBeDefined()
-    expect(moduleRef.get('PubSubService', { strict: false })).toBeInstanceOf(RedisPubSub)
+    expect(moduleRef.get(USERS_SERVICE_CLIENT).getService).toBeDefined()
+    expect(moduleRef.get(POSTS_SERVICE_CLIENT).getService).toBeDefined()
+    expect(moduleRef.get(COMMENTS_SERVICE_CLIENT).getService).toBeDefined()
+    expect(moduleRef.get(MAILER_SERVICE_CLIENT, { strict: false }).getService).toBeDefined()
+    expect(moduleRef.get(PUB_SUB_SERVICE, { strict: false })).toBeInstanceOf(RedisPubSub)
     expect(Object.keys(moduleRef.get(HEALTH_CLIENTS))).toEqual(['users', 'posts', 'comments'])
     // Connects on first use
     expect(moduleRef.get(REDIS, { strict: false })).toEqual(expect.objectContaining({ status: 'wait', options: expect.objectContaining({ keyPrefix: 'gateway:' }) }))
     expect(moduleRef.get(REDIS, { strict: false })).toBeInstanceOf(Redis)
 
-    await moduleRef.get<RedisPubSub>('PubSubService', { strict: false }).close()
+    await moduleRef.get<RedisPubSub>(PUB_SUB_SERVICE, { strict: false }).close()
   })
 })

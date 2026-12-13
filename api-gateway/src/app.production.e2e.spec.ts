@@ -1,19 +1,21 @@
 import { NestFastifyApplication } from '@nestjs/platform-fastify'
+import Redis from 'ioredis'
 
 import { startApp } from './testing/app'
 
 describe('API gateway in production (end to end)', () => {
   let app: NestFastifyApplication
   let url: string
+  let redis: Redis
 
-  const gql = async (query: string, variables: Record<string, any> = {}) => {
-    const response = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query, variables }) })
+  const gql = async (query: string, variables: Record<string, any> = {}, headers: Record<string, string> = {}) => {
+    const response = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify({ query, variables }) })
 
     return { body: (await response.json()) as any, cookies: response.headers.getSetCookie() }
   }
 
   beforeAll(async () => {
-    ;({ app, url } = await startApp({ NODE_ENV: 'production' }))
+    ;({ app, url, redis } = await startApp({ NODE_ENV: 'production' }))
   })
 
   afterAll(async () => {
@@ -52,5 +54,14 @@ describe('API gateway in production (end to end)', () => {
       expect.stringMatching(/^access-token=[\w.-]+; Max-Age=1800; Path=\/; Expires=[^;]+ GMT; HttpOnly; Secure; SameSite=Strict$/),
       expect.stringMatching(/^refresh-token=[\w.-]+; Max-Age=172800; Path=\/; Expires=[^;]+ GMT; HttpOnly; Secure; SameSite=Strict$/)
     ])
+  })
+
+  it('ignores X-Forwarded-For unless TRUST_PROXY trusts the peer', async () => {
+    await redis.flushall()
+
+    await gql('mutation($data: LoginUserInput!) { login(data: $data) { user { id } } }', { data: { email: 'x@example.com', password: 'whatever password' } }, { 'x-forwarded-for': '10.0.0.1' })
+
+    await expect(redis.get('ratelimit:loginPerIp:127.0.0.1')).resolves.toBe('1')
+    await expect(redis.get('ratelimit:loginPerIp:10.0.0.1')).resolves.toBeNull()
   })
 })

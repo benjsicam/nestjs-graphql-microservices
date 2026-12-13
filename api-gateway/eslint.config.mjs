@@ -35,6 +35,8 @@ export default tseslint.config(
       '@typescript-eslint/no-unused-vars': ['error', { args: 'none' }],
       'class-methods-use-this': 'off',
       'import/prefer-default-export': 'off',
+      // Specs share assertions as expect* helpers (e.g. expectUnauthorized)
+      'jest/expect-expect': ['warn', { assertFunctionNames: ['expect', 'expect*'] }],
       // The node resolver doesn't read package.json "exports", which is the only way to reach graphql-ws/use/ws.
       // TypeScript still checks the import.
       'import/no-unresolved': ['error', { ignore: ['^graphql-ws/use/'] }],

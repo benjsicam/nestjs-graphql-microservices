@@ -1,12 +1,15 @@
 import { AddressInfo } from 'net'
 
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify'
+import { NestFastifyApplication } from '@nestjs/platform-fastify'
 import { Test } from '@nestjs/testing'
 import { PubSub } from 'graphql-subscriptions'
+import Redis from 'ioredis'
+import RedisMock from 'ioredis-mock'
 
 import { AppModule } from '../app.module'
-import { setupApp } from '../app.setup'
+import { createAdapter, setupApp } from '../app.setup'
 import { HEALTH_CLIENTS } from '../health/health.controller'
+import { REDIS } from '../redis/redis.module'
 import { FakeService, fakeClient } from './fake-backend'
 
 export interface TestApp {
@@ -16,9 +19,10 @@ export interface TestApp {
   posts: FakeService
   comments: FakeService
   health: Record<string, jest.Mock>
+  redis: Redis
 }
 
-/** Starts the whole gateway on a free port, with in-memory fakes of the microservices and the Redis pub/sub. */
+/** Starts the whole gateway on a free port, with in-memory fakes of the microservices, the Redis pub/sub and Redis. */
 export const startApp = async (env: Record<string, string> = {}): Promise<TestApp> => {
   Object.assign(process.env, {
     NODE_ENV: 'test',
@@ -31,6 +35,7 @@ export const startApp = async (env: Record<string, string> = {}): Promise<TestAp
     COMMENTS_SVC_URL: 'localhost:3',
     MAILER_SVC_URL: 'localhost:4',
     CORS_ORIGINS: '',
+    TRUST_PROXY: '',
     ...env
   })
 
@@ -38,6 +43,8 @@ export const startApp = async (env: Record<string, string> = {}): Promise<TestAp
   const posts = new FakeService()
   const comments = new FakeService()
   const health = { users: jest.fn(), posts: jest.fn() }
+  // In memory, and running the Lua scripts. Instances share their data, so a test file flushes it between tests.
+  const redis: Redis = new RedisMock({ keyPrefix: 'gateway:' })
 
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider('UsersServiceClient')
@@ -48,13 +55,15 @@ export const startApp = async (env: Record<string, string> = {}): Promise<TestAp
     .useValue(fakeClient(comments))
     .overrideProvider('PubSubService')
     .useValue(new PubSub())
+    .overrideProvider(REDIS)
+    .useValue(redis)
     .overrideProvider(HEALTH_CLIENTS)
     .useValue({ users: fakeClient({ check: health.users }), posts: fakeClient({ check: health.posts }) })
     .compile()
 
-  const app = await setupApp(moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter(), { logger: false }))
+  const app = await setupApp(moduleRef.createNestApplication<NestFastifyApplication>(createAdapter(), { logger: false }))
 
   await app.listen(0, '127.0.0.1')
 
-  return { app, url: `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}/`, users, posts, comments, health }
+  return { app, url: `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}/`, users, posts, comments, health, redis }
 }

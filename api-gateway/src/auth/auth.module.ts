@@ -8,17 +8,22 @@ import { AuthService } from './auth.service'
 import { AuthResolver } from './auth.resolver'
 import { JwtStrategy } from './jwt.strategy'
 import { JwtRefreshStrategy } from './jwt-refresh.strategy'
+import { RateLimiter } from './rate-limiter'
+import { RefreshSessions } from './refresh-sessions'
 
 import { UsersModule } from '../users/users.module'
 import { UtilsModule } from '../utils/utils.module'
+import { RedisModule } from '../redis/redis.module'
 
 @Module({
-  imports: [ConfigModule, LoggerModule, UtilsModule, PassportModule.register({ defaultStrategy: 'jwt' }), forwardRef(() => UsersModule)],
+  imports: [ConfigModule, LoggerModule, UtilsModule, RedisModule, PassportModule.register({ defaultStrategy: 'jwt' }), forwardRef(() => UsersModule)],
   providers: [
     AuthService,
     JwtStrategy,
     JwtRefreshStrategy,
     AuthResolver,
+    RateLimiter,
+    RefreshSessions,
     {
       provide: 'JwtAccessTokenService',
       inject: [ConfigService],

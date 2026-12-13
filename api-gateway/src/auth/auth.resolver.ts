@@ -1,14 +1,15 @@
-import { Inject, OnModuleInit, UseGuards } from '@nestjs/common'
+import { Inject, OnModuleInit, UnauthorizedException, UseGuards } from '@nestjs/common'
 import { lastValueFrom } from 'rxjs'
 import { ClientGrpcProxy } from '@nestjs/microservices'
 import { ConfigService } from '@nestjs/config'
 import { Resolver, Args, Mutation, Context } from '@nestjs/graphql'
-import { FastifyReply } from 'fastify'
+import { FastifyReply, FastifyRequest } from 'fastify'
 
 import { isEmpty } from 'lodash'
 import { PinoLogger } from 'nestjs-pino'
 
-import { AuthService } from './auth.service'
+import { AuthService, RefreshSession } from './auth.service'
+import { RateLimiter, accountKey } from './rate-limiter'
 import { RefreshAuthGuard } from './refresh-auth.guard'
 import { CurrentUser } from './user.decorator'
 
@@ -27,6 +28,8 @@ export class AuthResolver implements OnModuleInit {
 
     private readonly authService: AuthService,
 
+    private readonly rateLimiter: RateLimiter,
+
     private readonly passwordUtils: PasswordUtils,
 
     private readonly configService: ConfigService,
@@ -43,7 +46,9 @@ export class AuthResolver implements OnModuleInit {
   }
 
   @Mutation(() => UserPayload)
-  async signup(@Args('data') data: SignupUserInput): Promise<UserPayload> {
+  async signup(@Context() context: any, @Args('data') data: SignupUserInput): Promise<UserPayload> {
+    await this.rateLimiter.consume(['signupPerIp', this.clientIp(context)])
+
     const { count } = await lastValueFrom(
       this.usersService.count({
         where: JSON.stringify({ email: data.email })
@@ -65,6 +70,10 @@ export class AuthResolver implements OnModuleInit {
   @Mutation(() => UserPayload)
   async login(@Context() context: any, @Args('data') data: LoginUserInput): Promise<UserPayload> {
     const { res } = context
+    const account = accountKey(data.email)
+
+    // Counted before the account is looked up, and the same for every email, known or not
+    await this.rateLimiter.consume(['loginPerIp', this.clientIp(context)], ['loginPerAccount', account])
 
     // An unknown email gets the same answer, after the same work, as a wrong password, so that neither the message
     // nor the response time tells whether an account exists
@@ -78,31 +87,56 @@ export class AuthResolver implements OnModuleInit {
 
     if (isEmpty(user) || !isSame) throw userInputError('Unable to login')
 
+    await this.rateLimiter.reset('loginPerAccount', account)
+
     this.setCookie(res, 'access-token', await this.authService.generateAccessToken(user), 1.8e6)
-    this.setCookie(res, 'refresh-token', await this.authService.generateRefreshToken(user), 1.728e8)
+    this.setCookie(res, 'refresh-token', await this.authService.startSession(user), 1.728e8)
 
     return { user }
   }
 
   @Mutation(() => UserPayload)
   @UseGuards(RefreshAuthGuard)
-  async refreshToken(@Context() context: any, @CurrentUser() user: User): Promise<UserPayload> {
+  async refreshToken(@Context() context: any, @CurrentUser() session: RefreshSession): Promise<UserPayload> {
     const { res } = context
 
-    this.setCookie(res, 'access-token', await this.authService.generateAccessToken(user), 1.8e6)
-    this.setCookie(res, 'refresh-token', await this.authService.generateRefreshToken(user), 1.728e8)
+    await this.rateLimiter.consume(['refreshPerIp', this.clientIp(context)])
 
-    return { user }
+    const refreshToken = await this.authService.rotateSession(session)
+
+    // A refresh token works once. A second use means two holders, one of them possibly a thief: the session was
+    // revoked, and both must log in again.
+    if (!refreshToken) {
+      this.clearCookies(res)
+      throw new UnauthorizedException()
+    }
+
+    this.setCookie(res, 'access-token', await this.authService.generateAccessToken(session.user), 1.8e6)
+    this.setCookie(res, 'refresh-token', refreshToken, 1.728e8)
+
+    return { user: session.user }
   }
 
+  /** Revokes the session of the refresh token, so that a copy of it cannot be used, and clears the cookies. */
   @Mutation(() => Boolean)
   async logout(@Context() context: any): Promise<boolean> {
-    const { res } = context
+    const { req, res } = context
 
-    this.setCookie(res, 'access-token', '', 0)
-    this.setCookie(res, 'refresh-token', '', 0)
+    await this.authService.endSession(req.cookies['refresh-token'])
+
+    this.clearCookies(res)
 
     return true
+  }
+
+  // The client's address, which is the proxy's unless TRUST_PROXY says which forwarded address to take (see app.setup.ts)
+  private clientIp({ req }: { req: FastifyRequest }): string {
+    return req.ip
+  }
+
+  private clearCookies(res: FastifyReply): void {
+    this.setCookie(res, 'access-token', '', 0)
+    this.setCookie(res, 'refresh-token', '', 0)
   }
 
   /**

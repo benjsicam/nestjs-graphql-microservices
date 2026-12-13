@@ -338,15 +338,24 @@ describe('API gateway (end to end)', () => {
       expect(cookies).toEqual(clearedCookies)
     })
 
-    it('signs out every other session and access token when the password changes, but not the one that changed it', async () => {
+    it.each([
+      [
+        'password',
+        'mutation($data: UpdatePasswordInput) { updatePassword(data: $data) { user { id } } }',
+        { currentPassword: 'correct horse battery', newPassword: 'new password 1', confirmPassword: 'new password 1' },
+        { email: 'jane@example.com', password: 'new password 1' }
+      ],
+      [
+        'email',
+        'mutation($data: UpdateEmailInput) { updateEmail(data: $data) { user { id } } }',
+        { email: 'janet@example.com', currentPassword: 'correct horse battery' },
+        { email: 'janet@example.com', password: 'correct horse battery' }
+      ]
+    ])('signs out every other session and access token when the %s changes, but not the one that changed it', async (_, mutation, data, credentials) => {
       const { cookie: other } = await signupAndLogin()
       const { cookie: current } = await signupAndLogin()
 
-      const changed = await gql(
-        'mutation($data: UpdatePasswordInput) { updatePassword(data: $data) { user { id } } }',
-        { data: { currentPassword: 'correct horse battery', newPassword: 'new password 1', confirmPassword: 'new password 1' } },
-        current
-      )
+      const changed = await gql(mutation, { data }, current)
 
       expect(changed.body.errors).toBeUndefined()
       expect(changed.cookies.map((value) => value.split('=')[0])).toEqual(['access-token', 'refresh-token'])
@@ -364,8 +373,8 @@ describe('API gateway (end to end)', () => {
       expect((await gql('{ me { id } }', {}, renewed)).body.errors).toBeUndefined()
       expect((await gql(REFRESH, {}, renewed)).body.errors).toBeUndefined()
 
-      // And so does a new login, with the new password
-      const login = await gql('mutation($data: LoginUserInput!) { login(data: $data) { user { id } } }', { data: { email: 'jane@example.com', password: 'new password 1' } })
+      // And so does a new login, with the new credentials
+      const login = await gql('mutation($data: LoginUserInput!) { login(data: $data) { user { id } } }', { data: credentials })
 
       expect((await gql('{ me { id } }', {}, cookieHeader(login.cookies))).body.errors).toBeUndefined()
     })

@@ -46,6 +46,9 @@ secretGenerator:
   - name: cache
     envs:
       - secrets/cache.env
+  - name: entity-cache
+    envs:
+      - secrets/entity-cache.env
   - name: jwt
     envs:
       - secrets/jwt.env

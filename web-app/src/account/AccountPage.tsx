@@ -132,7 +132,8 @@ const DeleteAccount = () => {
     },
     // Home first, so that leaving this private page does not send the user to log in
     onSuccess: async () => {
-      await navigate(ROUTES.HOME, { replace: true })
+      // Committed at once (flushSync): the session must not end while this page is still on screen
+      await navigate(ROUTES.HOME, { replace: true, flushSync: true })
       endSession(queryClient)
     }
   })

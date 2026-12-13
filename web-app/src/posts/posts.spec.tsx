@@ -93,6 +93,7 @@ describe('posts', () => {
     it('shortens long posts', () => {
       expect(excerpt('Short\n\n post.')).toBe('Short post.')
       expect(excerpt('word '.repeat(100))).toHaveLength(EXCERPT_LENGTH)
+      expect(excerpt('ab😀cd', 3)).toBe('ab😀…')
     })
   })
 

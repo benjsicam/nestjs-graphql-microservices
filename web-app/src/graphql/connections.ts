@@ -28,7 +28,13 @@ export const toPage = <TNode>(connection: { edges: { node: TNode }[]; pageInfo: 
 export const nextCursor = <TNode>({ pageInfo }: Page<TNode>): string | undefined => (pageInfo.hasNextPage ? pageInfo.endCursor : undefined)
 
 /** The nodes of every loaded page of a list. */
-export const allNodes = <TNode>(data: InfiniteData<Page<TNode>> | undefined): TNode[] => data?.pages.flatMap(({ nodes }) => nodes) ?? []
+export const allNodes = <TNode extends { id: string }>(data: InfiniteData<Page<TNode>> | undefined): TNode[] => {
+  const nodes = data?.pages.flatMap((page) => page.nodes) ?? []
+  const lastIndexes = new Map(nodes.map(({ id }, index) => [id, index]))
+
+  // A node added at the end of the loaded pages (see appendNode) comes again on a later page: it shows where that is
+  return nodes.filter(({ id }, index) => lastIndexes.get(id) === index)
+}
 
 /** Adds a node at the top of a list's first page, unless the list already has it. */
 export const prependNode = <TNode extends { id: string }>(data: InfiniteData<Page<TNode>, unknown> | undefined, node: TNode): InfiniteData<Page<TNode>, unknown> | undefined => {
@@ -39,13 +45,14 @@ export const prependNode = <TNode extends { id: string }>(data: InfiniteData<Pag
   return { ...data, pages: [{ ...first, nodes: [node, ...first.nodes] }, ...rest] }
 }
 
-/** Adds a node at the end of a list, unless the list already has it or more pages are yet to load (it will be on one). */
+/**
+ * Adds a node at the end of the loaded pages, unless the list already has it, so that it shows at once even while
+ * older pages are yet to load. If a later page brings it again, the list shows it there (see allNodes).
+ */
 export const appendNode = <TNode extends { id: string }>(data: InfiniteData<Page<TNode>, unknown> | undefined, node: TNode): InfiniteData<Page<TNode>, unknown> | undefined => {
   if (!data || allNodes(data).some(({ id }) => id === node.id)) return data
 
   const last = data.pages[data.pages.length - 1]
-
-  if (last.pageInfo.hasNextPage) return data
 
   return { ...data, pages: [...data.pages.slice(0, -1), { ...last, nodes: [...last.nodes, node] }] }
 }

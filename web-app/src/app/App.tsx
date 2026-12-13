@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { RouterProvider, type createBrowserRouter } from 'react-router'
+import type { createBrowserRouter } from 'react-router'
+// The DOM's RouterProvider, which commits navigations made with flushSync at once (see useLogout)
+import { RouterProvider } from 'react-router/dom'
 
 import { endSession } from '../auth/session'
 import { createQueryClient } from '../graphql/query-client'

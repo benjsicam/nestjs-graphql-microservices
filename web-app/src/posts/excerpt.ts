@@ -3,8 +3,9 @@ export const EXCERPT_LENGTH = 220
 
 const ELLIPSIS = '…'
 
+/** The start of a post's body, on one line, cut at `length` characters (code points, so that no emoji is split). */
 export const excerpt = (body: string, length = EXCERPT_LENGTH): string => {
-  const flat = body.replace(/\s+/g, ' ').trim()
+  const characters = Array.from(body.replace(/\s+/g, ' ').trim())
 
-  return flat.length > length ? `${flat.slice(0, length).trimEnd()}${ELLIPSIS}` : flat
+  return characters.length > length ? `${characters.slice(0, length).join('').trimEnd()}${ELLIPSIS}` : characters.join('')
 }

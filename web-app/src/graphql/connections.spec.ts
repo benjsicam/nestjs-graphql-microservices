@@ -30,15 +30,18 @@ describe('connections', () => {
     expect(prependNode(undefined, node('a'))).toBeUndefined()
   })
 
-  it('appends a node to the last page, once every page is loaded', () => {
+  it('appends a node it does not have to the last loaded page', () => {
     const data = pages(page(['a']))
 
     expect(allNodes(appendNode(data, node('b')))).toEqual([node('a'), node('b')])
     expect(appendNode(data, node('a'))).toBe(data)
     expect(appendNode(undefined, node('b'))).toBeUndefined()
+  })
 
-    const partial = pages(page(['a'], true))
+  it('shows an appended node while older pages are yet to load, then where a later page puts it', () => {
+    const partial = appendNode(pages(page(['a'], true)), node('z'))
 
-    expect(appendNode(partial, node('b'))).toBe(partial)
+    expect(allNodes(partial)).toEqual([node('a'), node('z')])
+    expect(allNodes(partial && pages(...partial.pages, page(['b', 'z'])))).toEqual([node('a'), node('b'), node('z')])
   })
 })

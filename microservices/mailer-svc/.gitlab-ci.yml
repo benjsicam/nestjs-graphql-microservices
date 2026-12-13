@@ -39,7 +39,7 @@ test:
   script:
     - npm run lint
     - npm run test:coverage
-  coverage: /All files[^|]*\|[^|]*\s+([\d\.]+)/
+  coverage: /^Lines\s*:\s*([\d.]+)%/
   artifacts:
     when: always
     reports:

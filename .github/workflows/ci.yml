@@ -102,7 +102,7 @@ jobs:
       - name: Build
         run: npm run build
 
-      # Jest fails the run when statements, branches, functions or lines drop below 90% (see jest.config.js).
+      # Vitest fails the run when statements, branches, functions or lines drop below 90% (see vitest.config.mts).
       - name: Unit tests with coverage
         run: npm run test:coverage
 

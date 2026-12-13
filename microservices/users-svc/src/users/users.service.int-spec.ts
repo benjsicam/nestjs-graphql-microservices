@@ -1,10 +1,12 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+
 import { PinoLogger } from 'nestjs-pino'
 
 import { PrismaService } from '../prisma/prisma.service'
 import { UsersService } from './users.service'
 
 describe('UsersService (PostgreSQL)', () => {
-  const logger = { setContext: jest.fn(), info: jest.fn() } as unknown as PinoLogger
+  const logger = { setContext: vi.fn(), info: vi.fn() } as unknown as PinoLogger
   let prisma: PrismaService
   let service: UsersService
 

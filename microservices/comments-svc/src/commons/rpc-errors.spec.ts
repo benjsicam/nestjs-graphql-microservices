@@ -1,3 +1,5 @@
+import { describe, expect, it } from 'vitest'
+
 import { status } from '@grpc/grpc-js'
 import { RpcException } from '@nestjs/microservices'
 

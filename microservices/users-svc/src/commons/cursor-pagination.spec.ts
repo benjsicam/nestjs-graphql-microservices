@@ -1,3 +1,5 @@
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+
 import { DEFAULT_PAGE_SIZE, decodeCursor, encodeCursor, InvalidCursorError, paginate } from './cursor-pagination'
 
 type Row = { id: string; name?: string }
@@ -16,10 +18,10 @@ describe('cursor-pagination', () => {
   })
 
   describe('paginate', () => {
-    let findMany: jest.Mock
+    let findMany: Mock
 
     beforeEach(() => {
-      findMany = jest.fn()
+      findMany = vi.fn()
     })
 
     it('fetches the first page with an id tie-breaker', async () => {

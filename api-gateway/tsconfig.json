@@ -17,12 +17,12 @@
     "incremental": true,
     "strict": false,
     "types": [
-      "node",
-      "jest"
+      "node"
     ]
   },
   "exclude": [
     "node_modules",
-    "dist"
+    "dist",
+    "vitest.config.mts"
   ]
 }

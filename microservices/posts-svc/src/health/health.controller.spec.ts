@@ -1,14 +1,16 @@
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+
 import { lastValueFrom } from 'rxjs'
 
 import { PrismaService } from '../prisma/prisma.service'
 import { HealthController } from './health.controller'
 
 describe('HealthController', () => {
-  let prisma: { isHealthy: jest.Mock }
+  let prisma: { isHealthy: Mock }
   let controller: HealthController
 
   beforeEach(() => {
-    prisma = { isHealthy: jest.fn().mockResolvedValue(true) }
+    prisma = { isHealthy: vi.fn().mockResolvedValue(true) }
     controller = new HealthController(prisma as unknown as PrismaService)
   })
 

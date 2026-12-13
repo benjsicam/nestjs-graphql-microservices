@@ -1,3 +1,5 @@
+import { describe, expect, it } from 'vitest'
+
 import { Test } from '@nestjs/testing'
 
 import { AppModule } from './app.module'

@@ -124,7 +124,7 @@ The API gateway serves `GET /healthz` (liveness) and `GET /readyz`, which return
 
 ## Testing
 
-Each package has a Jest suite that fails below 90% statement, branch, function or line coverage:
+Each package has a [Vitest](https://vitest.dev/) suite that fails below 90% statement, branch, function or line coverage:
 
 ```bash
 npm run test:coverage
@@ -137,7 +137,7 @@ npm run prisma:migrate
 npm run test:integration
 ```
 
-The gateway's suite starts the whole GraphQL application in-process with in-memory fakes of the microservices and Redis ([`ioredis-mock`](https://github.com/stipsan/ioredis-mock), which runs the Lua scripts), and covers queries, mutations, auth cookies, refresh token rotation and revocation, revocation on email and password change, rate limits, CSRF prevention, CORS, limits, error masking, subscriptions and the health endpoints. It also checks the sample operations in `api-gateway/src/graphql/examples.graphql` against the schema and the operation limits, and the gateway's behaviour with `NODE_ENV=production`.
+The gateway's suite starts the whole GraphQL application in-process with in-memory fakes of the microservices and Redis ([`ioredis-mock`](https://github.com/stipsan/ioredis-mock), which runs the Lua scripts), sends its GraphQL operations over HTTP with [Supertest](https://github.com/forwardemail/supertest) (subscriptions over a `graphql-ws` WebSocket), and covers queries, mutations, auth cookies, refresh token rotation and revocation, revocation on email and password change, rate limits, CSRF prevention, CORS, limits, error masking, subscriptions and the health endpoints. It also checks the sample operations in `api-gateway/src/graphql/examples.graphql` against the schema and the operation limits, and the gateway's behaviour with `NODE_ENV=production`.
 
 [GitHub Actions](.github/workflows/ci.yml) runs lint, build, unit tests with the coverage gate and the integration suites for every package, then builds the Docker Compose stack and waits for every health check to pass. The per-service `.gitlab-ci.yml` files run the same tests on GitLab.
 
@@ -151,7 +151,7 @@ Deployment is done with containers in mind. A Docker Compose file along with Doc
 
 You must install the following on your local machine:
 
-1. Node.js (v24.9 or later; Jest needs it to load the ESM-only NestJS 12 packages)
+1. Node.js (v24.9 or later)
 2. Docker
 3. Docker Compose
 4. GNU Make (preinstalled on macOS and most Linux distributions; on Windows, use WSL)

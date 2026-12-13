@@ -1,22 +1,22 @@
 import eslint from '@eslint/js'
 import tseslint from 'typescript-eslint'
 import importPlugin from 'eslint-plugin-import'
-import jestPlugin from 'eslint-plugin-jest'
+import vitest from '@vitest/eslint-plugin'
 import prettierRecommended from 'eslint-plugin-prettier/recommended'
 import globals from 'globals'
 
 export default tseslint.config(
-  { ignores: ['dist/**', 'node_modules/**', 'coverage/**', 'eslint.config.mjs', 'jest.config.js'] },
+  { ignores: ['dist/**', 'node_modules/**', 'coverage/**', 'eslint.config.mjs', 'vitest.config.mts'] },
   eslint.configs.recommended,
   tseslint.configs.recommended,
   importPlugin.flatConfigs.errors,
   importPlugin.flatConfigs.warnings,
   importPlugin.flatConfigs.typescript,
-  jestPlugin.configs['flat/recommended'],
+  vitest.configs.recommended,
   prettierRecommended,
   {
     languageOptions: {
-      globals: { ...globals.node, ...globals.jest },
+      globals: globals.node,
       parserOptions: {
         projectService: true,
         tsconfigRootDir: import.meta.dirname
@@ -36,7 +36,7 @@ export default tseslint.config(
       'class-methods-use-this': 'off',
       'import/prefer-default-export': 'off',
       // Specs share assertions as expect* helpers (e.g. expectUnauthorized)
-      'jest/expect-expect': ['warn', { assertFunctionNames: ['expect', 'expect*'] }],
+      'vitest/expect-expect': ['warn', { assertFunctionNames: ['expect', 'expect*'] }],
       // The node resolver doesn't read package.json "exports", which is the only way to reach graphql-ws/use/ws.
       // TypeScript still checks the import.
       'import/no-unresolved': ['error', { ignore: ['^graphql-ws/use/'] }],

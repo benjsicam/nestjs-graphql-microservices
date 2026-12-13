@@ -4,7 +4,10 @@
     "node_modules",
     "dist",
     "prisma.config.ts",
+    "vitest.config.mts",
+    "vitest.integration.config.mts",
     "**/*.spec.ts",
+    "**/*.int-spec.ts",
     "**/*.test.ts"
   ],
   "compilerOptions": {

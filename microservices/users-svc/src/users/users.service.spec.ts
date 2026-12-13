@@ -1,3 +1,5 @@
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+
 import { faker } from '@faker-js/faker'
 import { PinoLogger } from 'nestjs-pino'
 import { RpcException } from '@nestjs/microservices'
@@ -19,21 +21,21 @@ const makeRecord = (overrides: Record<string, any> = {}) => ({
 })
 
 describe('UsersService', () => {
-  let delegate: Record<string, jest.Mock>
+  let delegate: Record<string, Mock>
   let service: UsersService
 
   beforeEach(() => {
     delegate = {
-      findMany: jest.fn(),
-      findUnique: jest.fn(),
-      findFirst: jest.fn(),
-      count: jest.fn(),
-      create: jest.fn(),
-      update: jest.fn(),
-      deleteMany: jest.fn()
+      findMany: vi.fn(),
+      findUnique: vi.fn(),
+      findFirst: vi.fn(),
+      count: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      deleteMany: vi.fn()
     }
 
-    const logger = { setContext: jest.fn(), info: jest.fn() } as unknown as PinoLogger
+    const logger = { setContext: vi.fn(), info: vi.fn() } as unknown as PinoLogger
 
     service = new UsersService({ user: delegate } as unknown as PrismaService, logger)
   })

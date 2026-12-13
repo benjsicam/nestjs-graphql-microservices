@@ -3,6 +3,7 @@
   "exclude": [
     "node_modules",
     "dist",
+    "vitest.config.mts",
     "**/*.spec.ts",
     "**/*.test.ts"
   ],

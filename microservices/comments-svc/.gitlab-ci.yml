@@ -43,7 +43,7 @@ test:
     - npm run prisma:migrate
     - npm run test:coverage
     - npm run test:integration
-  coverage: /All files[^|]*\|[^|]*\s+([\d\.]+)/
+  coverage: /^Lines\s*:\s*([\d.]+)%/
   artifacts:
     when: always
     reports:

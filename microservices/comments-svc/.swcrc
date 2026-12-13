@@ -16,10 +16,7 @@
       "decoratorMetadata": true,
       "useDefineForClassFields": false
     },
-    "keepClassNames": true,
-    "experimental": {
-      "runPluginFirst": true
-    }
+    "keepClassNames": true
   },
   "minify": false
 }

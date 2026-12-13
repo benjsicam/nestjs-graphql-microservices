@@ -1,3 +1,5 @@
+import { beforeEach, describe, expect, it, vi, type Mocked } from 'vitest'
+
 import { faker } from '@faker-js/faker'
 import { PinoLogger } from 'nestjs-pino'
 import { Metadata } from '@grpc/grpc-js'
@@ -10,21 +12,21 @@ import { CommentDto } from './comment.dto'
 const makeComment = (overrides: Partial<CommentDto> = {}): CommentDto => ({ id: faker.string.uuid(), text: faker.lorem.sentence(), author: faker.string.uuid(), post: faker.string.uuid(), ...overrides })
 
 describe('CommentsController', () => {
-  let service: jest.Mocked<ICommentsService>
+  let service: Mocked<ICommentsService>
   let controller: CommentsController
 
   beforeEach(() => {
     service = {
-      findMany: jest.fn(),
-      findUnique: jest.fn(),
-      findFirst: jest.fn(),
-      count: jest.fn(),
-      create: jest.fn(),
-      update: jest.fn(),
-      deleteMany: jest.fn()
+      findMany: vi.fn(),
+      findUnique: vi.fn(),
+      findFirst: vi.fn(),
+      count: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      deleteMany: vi.fn()
     }
 
-    const logger = { setContext: jest.fn(), info: jest.fn() } as unknown as PinoLogger
+    const logger = { setContext: vi.fn(), info: vi.fn() } as unknown as PinoLogger
 
     controller = new CommentsController(service, logger)
   })

@@ -1,3 +1,5 @@
+import { beforeEach, describe, expect, it, vi, type Mocked } from 'vitest'
+
 import { faker } from '@faker-js/faker'
 import { PinoLogger } from 'nestjs-pino'
 import { Metadata } from '@grpc/grpc-js'
@@ -10,21 +12,21 @@ import { PostDto } from './post.dto'
 const makePost = (overrides: Partial<PostDto> = {}): PostDto => ({ id: faker.string.uuid(), title: faker.lorem.sentence(), body: faker.lorem.paragraph(), published: true, author: faker.string.uuid(), ...overrides })
 
 describe('PostsController', () => {
-  let service: jest.Mocked<IPostsService>
+  let service: Mocked<IPostsService>
   let controller: PostsController
 
   beforeEach(() => {
     service = {
-      findMany: jest.fn(),
-      findUnique: jest.fn(),
-      findFirst: jest.fn(),
-      count: jest.fn(),
-      create: jest.fn(),
-      update: jest.fn(),
-      deleteMany: jest.fn()
+      findMany: vi.fn(),
+      findUnique: vi.fn(),
+      findFirst: vi.fn(),
+      count: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      deleteMany: vi.fn()
     }
 
-    const logger = { setContext: jest.fn(), info: jest.fn() } as unknown as PinoLogger
+    const logger = { setContext: vi.fn(), info: vi.fn() } as unknown as PinoLogger
 
     controller = new PostsController(service, logger)
   })

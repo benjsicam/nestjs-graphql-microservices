@@ -13,7 +13,7 @@ import { User } from '../users/user.model'
 
 import { PostPayload, DeletePostPayload } from './post.model'
 import { CreatePostInput, UpdatePostInput } from './post.inputs'
-import { PUB_SUB_SERVICE } from '../commons/commons.module'
+import { PUB_SUB_SERVICE } from '../commons/commons.constants'
 import { POSTS_SERVICE_CLIENT, POSTS_SERVICE, POST_ADDED } from './posts.constants'
 import { USER_METADATA_KEY } from '../grpc/client-options'
 

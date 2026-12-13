@@ -4,7 +4,7 @@ import { Args, ID, Resolver, Subscription } from '@nestjs/graphql'
 import { PubSub } from 'graphql-subscriptions'
 
 import { Comment } from './comment.model'
-import { PUB_SUB_SERVICE } from '../commons/commons.module'
+import { PUB_SUB_SERVICE } from '../commons/commons.constants'
 import { COMMENT_ADDED } from './comments.constants'
 
 @Resolver(() => Comment)

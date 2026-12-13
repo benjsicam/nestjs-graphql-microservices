@@ -18,7 +18,7 @@ import { USERS_SERVICE_CLIENT } from '../users/users.constants'
 import { POSTS_SERVICE_CLIENT } from '../posts/posts.constants'
 import { COMMENTS_SERVICE_CLIENT } from '../comments/comments.constants'
 import { MAILER_SERVICE_CLIENT } from '../mailer/mailer.constants'
-import { PUB_SUB_SERVICE } from '../commons/commons.module'
+import { PUB_SUB_SERVICE } from '../commons/commons.constants'
 
 export interface TestApp {
   app: NestFastifyApplication

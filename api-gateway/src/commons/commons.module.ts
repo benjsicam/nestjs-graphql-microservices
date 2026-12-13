@@ -4,8 +4,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config'
 import Redis, { RedisOptions } from 'ioredis'
 import { RedisPubSub } from 'graphql-redis-subscriptions'
 import { ENV } from './env.constants'
-
-export const PUB_SUB_SERVICE = 'PubSubService'
+import { PUB_SUB_SERVICE } from './commons.constants'
 
 @Module({
   imports: [ConfigModule],

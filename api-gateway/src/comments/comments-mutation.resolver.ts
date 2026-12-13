@@ -13,7 +13,7 @@ import { User } from '../users/user.model'
 
 import { Comment, CommentPayload, DeleteCommentPayload } from './comment.model'
 import { CreateCommentInput, UpdateCommentInput } from './comment.inputs'
-import { PUB_SUB_SERVICE } from '../commons/commons.module'
+import { PUB_SUB_SERVICE } from '../commons/commons.constants'
 import { COMMENTS_SERVICE_CLIENT, COMMENTS_SERVICE, COMMENT_ADDED } from './comments.constants'
 import { USER_METADATA_KEY } from '../grpc/client-options'
 

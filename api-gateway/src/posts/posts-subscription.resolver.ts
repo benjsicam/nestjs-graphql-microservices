@@ -4,7 +4,7 @@ import { Resolver, Subscription } from '@nestjs/graphql'
 import { PubSub } from 'graphql-subscriptions'
 
 import { Post } from './post.model'
-import { PUB_SUB_SERVICE } from '../commons/commons.module'
+import { PUB_SUB_SERVICE } from '../commons/commons.constants'
 import { POST_ADDED } from './posts.constants'
 
 @Resolver(() => Post)

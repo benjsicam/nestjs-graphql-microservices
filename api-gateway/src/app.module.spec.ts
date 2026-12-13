@@ -1,3 +1,5 @@
+import { beforeAll, describe, expect, it } from 'vitest'
+
 import { Test } from '@nestjs/testing'
 import { RedisPubSub } from 'graphql-redis-subscriptions'
 import Redis from 'ioredis'

@@ -1,3 +1,5 @@
+import { describe, expect, it } from 'vitest'
+
 import { corsOptions, isAllowedOrigin, parseOrigins } from './security'
 
 describe('security', () => {

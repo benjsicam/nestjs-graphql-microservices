@@ -1,3 +1,5 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
 import { PrismaService } from './prisma.service'
 
 describe('PrismaService', () => {
@@ -13,8 +15,8 @@ describe('PrismaService', () => {
   })
 
   it('connects and disconnects with the module lifecycle', async () => {
-    const connect = jest.spyOn(service, '$connect').mockResolvedValue(undefined)
-    const disconnect = jest.spyOn(service, '$disconnect').mockResolvedValue(undefined)
+    const connect = vi.spyOn(service, '$connect').mockResolvedValue(undefined)
+    const disconnect = vi.spyOn(service, '$disconnect').mockResolvedValue(undefined)
 
     await service.onModuleInit()
     await service.onModuleDestroy()
@@ -24,13 +26,13 @@ describe('PrismaService', () => {
   })
 
   it('is healthy when the database answers', async () => {
-    jest.spyOn(service, '$queryRaw').mockResolvedValue([{ '?column?': 1 }] as any)
+    vi.spyOn(service, '$queryRaw').mockResolvedValue([{ '?column?': 1 }] as any)
 
     await expect(service.isHealthy()).resolves.toBe(true)
   })
 
   it('is unhealthy when the database fails', async () => {
-    jest.spyOn(service, '$queryRaw').mockRejectedValue(new Error('down') as never)
+    vi.spyOn(service, '$queryRaw').mockRejectedValue(new Error('down') as never)
 
     await expect(service.isHealthy()).resolves.toBe(false)
   })

@@ -1,3 +1,5 @@
+import { vi, type Mock } from 'vitest'
+
 import { AddressInfo } from 'net'
 
 import { NestFastifyApplication } from '@nestjs/platform-fastify'
@@ -18,7 +20,7 @@ export interface TestApp {
   users: FakeService
   posts: FakeService
   comments: FakeService
-  health: Record<string, jest.Mock>
+  health: Record<string, Mock>
   redis: Redis
 }
 
@@ -42,7 +44,7 @@ export const startApp = async (env: Record<string, string> = {}): Promise<TestAp
   const users = new FakeService()
   const posts = new FakeService()
   const comments = new FakeService()
-  const health = { users: jest.fn(), posts: jest.fn() }
+  const health = { users: vi.fn(), posts: vi.fn() }
   // In memory, and running the Lua scripts. Instances share their data, so a test file flushes it between tests.
   const redis: Redis = new RedisMock({ keyPrefix: 'gateway:' })
 

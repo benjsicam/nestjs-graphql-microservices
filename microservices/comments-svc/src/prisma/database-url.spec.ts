@@ -1,3 +1,5 @@
+import { describe, expect, it } from 'vitest'
+
 import { databaseUrl, directDatabaseUrl } from './database-url'
 
 describe('databaseUrl', () => {

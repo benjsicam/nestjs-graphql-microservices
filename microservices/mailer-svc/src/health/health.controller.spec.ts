@@ -1,3 +1,5 @@
+import { describe, expect, it } from 'vitest'
+
 import { lastValueFrom } from 'rxjs'
 
 import { HealthController } from './health.controller'

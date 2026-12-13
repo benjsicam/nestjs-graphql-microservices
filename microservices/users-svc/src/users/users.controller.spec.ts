@@ -1,3 +1,5 @@
+import { beforeEach, describe, expect, it, vi, type Mocked } from 'vitest'
+
 import { faker } from '@faker-js/faker'
 import { PinoLogger } from 'nestjs-pino'
 
@@ -8,21 +10,21 @@ import { UserDto } from './user.dto'
 const makeUser = (overrides: Partial<UserDto> = {}): UserDto => ({ id: faker.string.uuid(), name: faker.person.fullName(), email: faker.internet.email(), age: faker.number.int({ min: 18, max: 80 }), ...overrides })
 
 describe('UsersController', () => {
-  let service: jest.Mocked<IUsersService>
+  let service: Mocked<IUsersService>
   let controller: UsersController
 
   beforeEach(() => {
     service = {
-      findMany: jest.fn(),
-      findUnique: jest.fn(),
-      findFirst: jest.fn(),
-      count: jest.fn(),
-      create: jest.fn(),
-      update: jest.fn(),
-      deleteMany: jest.fn()
+      findMany: vi.fn(),
+      findUnique: vi.fn(),
+      findFirst: vi.fn(),
+      count: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      deleteMany: vi.fn()
     }
 
-    const logger = { setContext: jest.fn(), info: jest.fn() } as unknown as PinoLogger
+    const logger = { setContext: vi.fn(), info: vi.fn() } as unknown as PinoLogger
 
     controller = new UsersController(service, logger)
   })

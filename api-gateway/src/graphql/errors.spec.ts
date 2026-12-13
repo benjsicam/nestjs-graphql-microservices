@@ -1,3 +1,5 @@
+import { describe, expect, it } from 'vitest'
+
 import { HttpException } from '@nestjs/common'
 import { GraphQLError } from 'graphql'
 

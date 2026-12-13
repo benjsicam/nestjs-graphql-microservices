@@ -1,21 +1,26 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+
 import { NestFastifyApplication } from '@nestjs/platform-fastify'
 import Redis from 'ioredis'
+import request from 'supertest'
 
 import { startApp } from './testing/app'
+import { setCookies } from './testing/http'
 
 describe('API gateway in production (end to end)', () => {
   let app: NestFastifyApplication
-  let url: string
   let redis: Redis
 
-  const gql = async (query: string, variables: Record<string, any> = {}, headers: Record<string, string> = {}) => {
-    const response = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify({ query, variables }) })
+  const api = () => request(app.getHttpServer())
 
-    return { body: (await response.json()) as any, cookies: response.headers.getSetCookie() }
+  const gql = async (query: string, variables: Record<string, any> = {}, headers: Record<string, string> = {}) => {
+    const response = await api().post('/').set(headers).send({ query, variables })
+
+    return { body: response.body, cookies: setCookies(response) }
   }
 
   beforeAll(async () => {
-    ;({ app, url, redis } = await startApp({ NODE_ENV: 'production' }))
+    ;({ app, redis } = await startApp({ NODE_ENV: 'production' }))
   })
 
   afterAll(async () => {
@@ -24,7 +29,7 @@ describe('API gateway in production (end to end)', () => {
   })
 
   it('does not serve GraphiQL', async () => {
-    const response = await fetch(`${url}graphiql`)
+    const response = await api().get('/graphiql')
 
     expect(response.status).toBe(404)
   })

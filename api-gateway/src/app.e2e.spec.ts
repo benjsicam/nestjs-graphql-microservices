@@ -1,3 +1,5 @@
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+
 import { readFileSync } from 'fs'
 import { join } from 'path'
 
@@ -7,14 +9,16 @@ import { NestFastifyApplication } from '@nestjs/platform-fastify'
 import { Kind, NoUnusedFragmentsRule, parse, print, specifiedRules, validate } from 'graphql'
 import { createClient, Client } from 'graphql-ws'
 import Redis from 'ioredis'
-import WebSocket from 'ws'
 import { of, throwError } from 'rxjs'
+import request from 'supertest'
+import WebSocket from 'ws'
 
 import { RATE_LIMITS } from './auth/rate-limiter'
 import { LIMITS, limitRules } from './graphql/limits'
 import { CSRF_HEADER } from './graphql/security'
 import { startApp } from './testing/app'
 import { FakeService } from './testing/fake-backend'
+import { setCookies } from './testing/http'
 
 describe('API gateway (end to end)', () => {
   let app: NestFastifyApplication
@@ -22,21 +26,21 @@ describe('API gateway (end to end)', () => {
   let users: FakeService
   let posts: FakeService
   let comments: FakeService
-  let health: Record<string, jest.Mock>
+  let health: Record<string, Mock>
   let redis: Redis
 
   const ALLOWED_ORIGIN = 'https://app.example.com'
 
+  // Over HTTP, through the whole Nest application. Subscriptions need a WebSocket, so they connect to url instead.
+  const api = () => request(app.getHttpServer())
+
   const gql = async (query: string, variables: Record<string, any> = {}, cookie = '', headers: Record<string, string> = {}) => {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', cookie, ...headers },
-      body: JSON.stringify({ query, variables })
-    })
+    const response = await api()
+      .post('/')
+      .set({ ...(cookie && { cookie }), ...headers })
+      .send({ query, variables })
 
-    const body: any = await response.json()
-
-    return { body, cookies: response.headers.getSetCookie(), response }
+    return { body: response.body, cookies: setCookies(response), response }
   }
 
   const cookieHeader = (cookies: string[]) => cookies.map((cookie) => cookie.split(';')[0]).join('; ')
@@ -66,102 +70,101 @@ describe('API gateway (end to end)', () => {
 
   describe('health endpoints', () => {
     it('answers liveness', async () => {
-      const response = await fetch(`${url}healthz`)
+      const response = await api().get('/healthz')
 
       expect(response.status).toBe(200)
-      await expect(response.json()).resolves.toEqual({ status: 'ok' })
+      expect(response.body).toEqual({ status: 'ok' })
     })
 
     it('is ready when every backend is serving', async () => {
       health.users.mockReturnValue(of({ status: 'SERVING' }))
       health.posts.mockReturnValue(of({ status: 'SERVING' }))
 
-      const response = await fetch(`${url}readyz`)
+      const response = await api().get('/readyz')
 
       expect(response.status).toBe(200)
-      await expect(response.json()).resolves.toEqual({ status: 'ok', services: { users: 'SERVING', posts: 'SERVING' } })
+      expect(response.body).toEqual({ status: 'ok', services: { users: 'SERVING', posts: 'SERVING' } })
     })
 
     it('is not ready when a backend is down', async () => {
       health.users.mockReturnValue(of({ status: 'NOT_SERVING' }))
       health.posts.mockReturnValue(throwError(() => new Error('14 UNAVAILABLE')))
 
-      const response = await fetch(`${url}readyz`)
+      const response = await api().get('/readyz')
 
       expect(response.status).toBe(503)
-      await expect(response.json()).resolves.toEqual({ status: 'error', services: { users: 'NOT_SERVING', posts: 'UNREACHABLE' } })
+      expect(response.body).toEqual({ status: 'error', services: { users: 'NOT_SERVING', posts: 'UNREACHABLE' } })
     })
   })
 
   describe('CSRF prevention', () => {
+    const LOGOUT = JSON.stringify({ query: 'mutation { logout }' })
+
     it.each([
-      ['a form POST', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'query=mutation%20%7B%20logout%20%7D' }],
+      ['a form POST', () => api().post('/').type('form').send({ query: 'mutation { logout }' })],
       [
         'a multipart POST',
-        { method: 'POST', headers: { 'content-type': 'multipart/form-data; boundary=x' }, body: '--x\r\nContent-Disposition: form-data; name="query"\r\n\r\nmutation { logout }\r\n--x--' }
+        () => api().post('/').set('content-type', 'multipart/form-data; boundary=x').send('--x\r\nContent-Disposition: form-data; name="query"\r\n\r\nmutation { logout }\r\n--x--')
       ],
-      ['a text/plain POST', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify({ query: 'mutation { logout }' }) }],
-      ['a POST without a content type', { method: 'POST', body: new Blob([JSON.stringify({ query: 'mutation { logout }' })]) }],
-      ['a GET without the CSRF header', { method: 'GET' }]
-    ])('refuses %s', async (_, init: RequestInit) => {
-      const response = await fetch(init.method === 'GET' ? `${url}?query=%7B%20postCount%20%7D` : url, init)
+      ['a text/plain POST', () => api().post('/').set('content-type', 'text/plain').send(LOGOUT)],
+      ['a POST without a content type', () => api().post('/').send(Buffer.from(LOGOUT))],
+      ['a GET without the CSRF header', () => api().get('/').query({ query: '{ postCount }' })]
+    ])('refuses %s', async (_, send) => {
+      const response = await send()
 
       expect(response.status).toBe(403)
-      expect(response.headers.getSetCookie()).toEqual([])
-      await expect(response.json()).resolves.toEqual({ errors: [{ message: 'Required CSRF header(s) not present' }] })
+      expect(setCookies(response)).toEqual([])
+      expect(response.body).toEqual({ errors: [{ message: 'Required CSRF header(s) not present' }] })
     })
 
     it('answers a GET that carries the CSRF header', async () => {
-      const response = await fetch(`${url}?query=%7B%20postCount%20%7D`, { headers: { [CSRF_HEADER]: '1' } })
+      const response = await api().get('/').query({ query: '{ postCount }' }).set(CSRF_HEADER, '1')
 
-      await expect(response.json()).resolves.toEqual({ data: { postCount: 0 } })
+      expect(response.body).toEqual({ data: { postCount: 0 } })
     })
 
     it('does not run mutations from a GET', async () => {
-      const response = await fetch(`${url}?query=mutation%20%7B%20logout%20%7D`, { headers: { [CSRF_HEADER]: '1' } })
+      const response = await api().get('/').query({ query: 'mutation { logout }' }).set(CSRF_HEADER, '1')
 
       expect(response.status).toBe(405)
     })
   })
 
   describe('CORS', () => {
-    const post = (origin: string) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', origin }, body: JSON.stringify({ query: '{ postCount }' }) })
+    const post = (origin: string) => api().post('/').set('origin', origin).send({ query: '{ postCount }' })
 
     it('shares responses, with credentials, with an allowed origin', async () => {
       const response = await post(ALLOWED_ORIGIN)
 
-      expect(response.headers.get('access-control-allow-origin')).toBe(ALLOWED_ORIGIN)
-      expect(response.headers.get('access-control-allow-credentials')).toBe('true')
-      expect(response.headers.get('vary')).toContain('Origin')
+      expect(response.get('access-control-allow-origin')).toBe(ALLOWED_ORIGIN)
+      expect(response.get('access-control-allow-credentials')).toBe('true')
+      expect(response.get('vary')).toContain('Origin')
     })
 
     it('answers the preflight of an allowed origin', async () => {
-      const response = await fetch(url, {
-        method: 'OPTIONS',
-        headers: { origin: 'https://admin.example.com', 'access-control-request-method': 'POST', 'access-control-request-headers': 'content-type' }
-      })
+      const response = await api().options('/').set({ origin: 'https://admin.example.com', 'access-control-request-method': 'POST', 'access-control-request-headers': 'content-type' })
 
       expect(response.status).toBe(204)
-      expect(response.headers.get('access-control-allow-origin')).toBe('https://admin.example.com')
-      expect(response.headers.get('access-control-allow-methods')).toBe('GET, POST')
-      expect(response.headers.get('access-control-allow-headers')).toBe(`content-type, ${CSRF_HEADER}`)
+      expect(response.get('access-control-allow-origin')).toBe('https://admin.example.com')
+      expect(response.get('access-control-allow-methods')).toBe('GET, POST')
+      expect(response.get('access-control-allow-headers')).toBe(`content-type, ${CSRF_HEADER}`)
     })
 
     it.each(['https://evil.example', 'null'])('shares nothing with %s', async (origin) => {
       const response = await post(origin)
 
-      expect(response.headers.get('access-control-allow-origin')).toBeNull()
-      expect(response.headers.get('access-control-allow-credentials')).toBeNull()
+      expect(response.get('access-control-allow-origin')).toBeUndefined()
+      expect(response.get('access-control-allow-credentials')).toBeUndefined()
 
-      const preflight = await fetch(url, { method: 'OPTIONS', headers: { origin, 'access-control-request-method': 'POST' } })
+      const preflight = await api().options('/').set({ origin, 'access-control-request-method': 'POST' })
 
-      expect(preflight.headers.get('access-control-allow-origin')).toBeNull()
+      expect(preflight.get('access-control-allow-origin')).toBeUndefined()
     })
 
     it('leaves the other endpoints same-origin only', async () => {
-      const response = await fetch(`${url}healthz`, { headers: { origin: ALLOWED_ORIGIN } })
+      const response = await api().get('/healthz').set('origin', ALLOWED_ORIGIN)
 
-      expect(response.headers.get('access-control-allow-origin')).toBeNull()
+      expect(response.get('access-control-allow-origin')).toBeUndefined()
     })
   })
 
@@ -169,17 +172,15 @@ describe('API gateway (end to end)', () => {
     it('sends security headers', async () => {
       const { response } = await gql('{ postCount }')
 
-      expect(response.headers.get('x-content-type-options')).toBe('nosniff')
-      expect(response.headers.get('x-frame-options')).toBe('SAMEORIGIN')
-      expect(response.headers.get('strict-transport-security')).toContain('max-age=')
+      expect(response.get('x-content-type-options')).toBe('nosniff')
+      expect(response.get('x-frame-options')).toBe('SAMEORIGIN')
+      expect(response.get('strict-transport-security')).toContain('max-age=')
     })
 
     it('refuses a body over 1 MiB', async () => {
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ query: '{ postCount }', variables: { padding: 'x'.repeat(1024 * 1024) } })
-      })
+      const response = await api()
+        .post('/')
+        .send({ query: '{ postCount }', variables: { padding: 'x'.repeat(1024 * 1024) } })
 
       expect(response.status).toBe(413)
     })
@@ -218,7 +219,7 @@ describe('API gateway (end to end)', () => {
     it('masks unexpected errors', async () => {
       const { cookie } = await signupAndLogin()
 
-      const count = jest.spyOn(users, 'count').mockReturnValue(throwError(() => new Error('connect ECONNREFUSED 10.0.0.12:5432')))
+      const count = vi.spyOn(users, 'count').mockReturnValue(throwError(() => new Error('connect ECONNREFUSED 10.0.0.12:5432')))
 
       try {
         const { body } = await gql('{ userCount }', {}, cookie)
@@ -240,15 +241,15 @@ describe('API gateway (end to end)', () => {
 
   describe('GraphiQL', () => {
     it('is served on /graphiql, with subscriptions over WebSocket', async () => {
-      const response = await fetch(`${url}graphiql`)
+      const response = await api().get('/graphiql')
 
       expect(response.status).toBe(200)
-      expect(response.headers.get('content-type')).toBe('text/html; charset=utf-8')
-      await expect(response.text()).resolves.toContain('"subscriptionsProtocol":"WS"')
+      expect(response.get('content-type')).toBe('text/html; charset=utf-8')
+      expect(response.text).toContain('"subscriptionsProtocol":"WS"')
     })
 
     it('leaves the API path to GraphQL requests', async () => {
-      const response = await fetch(url, { headers: { accept: 'text/html' } })
+      const response = await api().get('/').set('accept', 'text/html')
 
       expect(response.status).not.toBe(200)
     })
@@ -451,7 +452,7 @@ describe('API gateway (end to end)', () => {
 
     const expectLimited = ({ body, cookies, response }: Awaited<ReturnType<typeof gql>>) => {
       expect(response.status).toBe(429)
-      expect(Number(response.headers.get('retry-after'))).toBeGreaterThan(0)
+      expect(Number(response.get('retry-after'))).toBeGreaterThan(0)
       expect(body).toEqual({
         data: null,
         errors: [
@@ -459,7 +460,7 @@ describe('API gateway (end to end)', () => {
             message: 'Too many attempts. Try again later.',
             locations: [{ line: 1, column: expect.any(Number) }],
             path: [expect.any(String)],
-            extensions: { code: 'TOO_MANY_REQUESTS', retryAfter: Number(response.headers.get('retry-after')) }
+            extensions: { code: 'TOO_MANY_REQUESTS', retryAfter: Number(response.get('retry-after')) }
           }
         ]
       })
@@ -499,9 +500,12 @@ describe('API gateway (end to end)', () => {
     })
 
     it('limits login attempts per client address', async () => {
-      for (let attempt = 0; attempt < RATE_LIMITS.loginPerIp.limit; attempt++) {
-        await login(`user${attempt}@example.com`, 'wrong password', '10.0.2.1')
-      }
+      const { limit, windowMs } = RATE_LIMITS.loginPerIp
+
+      // As if the address had already tried every attempt but one (each failed login checks a password, which takes time)
+      await redis.set('ratelimit:loginPerIp:10.0.2.1', limit - 1, 'PX', windowMs)
+
+      expect((await login('user@example.com', 'wrong password', '10.0.2.1')).body.errors[0].message).toBe('Unable to login')
 
       expectLimited(await login('another@example.com', 'wrong password', '10.0.2.1'))
 

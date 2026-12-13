@@ -1,3 +1,5 @@
+import { describe, expect, it } from 'vitest'
+
 import { InvalidQueryError, requireWhere, toOrderBy, toSelect, toWhere } from './query-args'
 
 describe('query-args', () => {

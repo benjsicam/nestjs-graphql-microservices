@@ -17,13 +17,14 @@
     "incremental": true,
     "strict": false,
     "types": [
-      "node",
-      "jest"
+      "node"
     ]
   },
   "exclude": [
     "node_modules",
     "dist",
-    "prisma.config.ts"
+    "prisma.config.ts",
+    "vitest.config.mts",
+    "vitest.integration.config.mts"
   ]
 }

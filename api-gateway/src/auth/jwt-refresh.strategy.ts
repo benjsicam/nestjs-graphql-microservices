@@ -9,7 +9,7 @@ import { get } from 'lodash'
 import { Strategy, ExtractJwt } from 'passport-jwt'
 
 import { IUsersService } from '../users/users.interface'
-import { RefreshSession } from './auth.service'
+import { AuthService, RefreshSession } from './auth.service'
 
 @Injectable()
 export class JwtRefreshStrategy extends PassportStrategy(Strategy, 'jwt-refresh') implements OnModuleInit {
@@ -18,6 +18,8 @@ export class JwtRefreshStrategy extends PassportStrategy(Strategy, 'jwt-refresh'
     private readonly usersServiceClient: ClientGrpcProxy,
 
     private readonly configService: ConfigService,
+
+    private readonly authService: AuthService,
 
     private readonly logger: PinoLogger
   ) {
@@ -38,10 +40,11 @@ export class JwtRefreshStrategy extends PassportStrategy(Strategy, 'jwt-refresh'
     this.usersService = this.usersServiceClient.getService<IUsersService>('UsersService')
   }
 
-  // A token without a session (issued before sessions existed), or of an account that no longer exists, is refused
-  // (401) like an invalid one. Whether the token is still its session's current one is checked when it is used.
+  // A token without a session (issued before sessions existed), of a revoked version (see TokenVersions), or of an
+  // account that no longer exists, is refused (401) like an invalid one. Whether the token is still its session's
+  // current one is checked when it is used.
   async validate(payload: any): Promise<RefreshSession | null> {
-    if (!payload.fam || !payload.jti) return null
+    if (!payload.fam || !payload.jti || !(await this.authService.isCurrentVersion(payload.sub, payload.ver))) return null
 
     const user = await lastValueFrom(
       this.usersService.findUnique({
@@ -49,6 +52,6 @@ export class JwtRefreshStrategy extends PassportStrategy(Strategy, 'jwt-refresh'
       })
     ).catch(() => null)
 
-    return user && { user, session: payload.fam, tokenId: payload.jti }
+    return user && { user, session: payload.fam, tokenId: payload.jti, version: payload.ver ?? 0 }
   }
 }

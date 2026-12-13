@@ -1,7 +1,7 @@
 import { Inject, OnModuleInit, UseGuards } from '@nestjs/common'
 import { lastValueFrom } from 'rxjs'
 import { ClientGrpcProxy } from '@nestjs/microservices'
-import { Resolver, Args, Mutation } from '@nestjs/graphql'
+import { Resolver, Args, Mutation, Context } from '@nestjs/graphql'
 
 import { PinoLogger } from 'nestjs-pino'
 
@@ -11,7 +11,10 @@ import { UpdateProfileInput, UpdateEmailInput, UpdatePasswordInput } from './use
 
 import { userInputError } from '../graphql/errors'
 import { PasswordUtils } from '../utils/password.utils'
+import { AuthCookies } from '../auth/auth-cookies'
+import { AuthService } from '../auth/auth.service'
 import { GqlAuthGuard } from '../auth/gql-auth.guard'
+import { RateLimiter } from '../auth/rate-limiter'
 import { CurrentUser } from '../auth/user.decorator'
 
 @Resolver()
@@ -21,6 +24,12 @@ export class UsersMutationResolver implements OnModuleInit {
     private readonly usersServiceClient: ClientGrpcProxy,
 
     private readonly passwordUtils: PasswordUtils,
+
+    private readonly authService: AuthService,
+
+    private readonly authCookies: AuthCookies,
+
+    private readonly rateLimiter: RateLimiter,
 
     private readonly logger: PinoLogger
   ) {
@@ -51,6 +60,13 @@ export class UsersMutationResolver implements OnModuleInit {
   @Mutation(() => UserPayload)
   @UseGuards(GqlAuthGuard)
   async updateEmail(@CurrentUser() user: User, @Args('data', { nullable: true }) data: UpdateEmailInput): Promise<UserPayload> {
+    await this.rateLimiter.consume(['passwordCheckPerAccount', user.id])
+
+    // The password first, so that only the account's owner learns whether an email is taken
+    const isSame: boolean = await this.passwordUtils.compare(data.currentPassword, user.password)
+
+    if (!isSame) throw userInputError('Error updating email. Kindly check the email or password provided')
+
     const { count } = await lastValueFrom(
       this.usersService.count({
         where: JSON.stringify({ email: data.email })
@@ -58,10 +74,6 @@ export class UsersMutationResolver implements OnModuleInit {
     )
 
     if (count >= 1) throw userInputError('Email taken')
-
-    const isSame: boolean = await this.passwordUtils.compare(data.currentPassword, user.password)
-
-    if (!isSame) throw userInputError('Error updating email. Kindly check the email or password provided')
 
     const updatedUser: User = await lastValueFrom(
       this.usersService.update({
@@ -72,12 +84,16 @@ export class UsersMutationResolver implements OnModuleInit {
       })
     )
 
+    await this.rateLimiter.reset('passwordCheckPerAccount', user.id)
+
     return { user: updatedUser }
   }
 
   @Mutation(() => UserPayload)
   @UseGuards(GqlAuthGuard)
-  async updatePassword(@CurrentUser() user: User, @Args('data', { nullable: true }) data: UpdatePasswordInput): Promise<UserPayload> {
+  async updatePassword(@Context() context: any, @CurrentUser() user: User, @Args('data', { nullable: true }) data: UpdatePasswordInput): Promise<UserPayload> {
+    await this.rateLimiter.consume(['passwordCheckPerAccount', user.id])
+
     const isSame: boolean = await this.passwordUtils.compare(data.currentPassword, user.password)
     const isConfirmed: boolean = data.newPassword === data.confirmPassword
 
@@ -95,6 +111,13 @@ export class UsersMutationResolver implements OnModuleInit {
         }
       })
     )
+
+    await this.rateLimiter.reset('passwordCheckPerAccount', user.id)
+
+    // Every session, on every device, and every access token, ends; this one continues with new tokens
+    const { accessToken, refreshToken } = await this.authService.revokeAllSessions(updatedUser)
+
+    this.authCookies.set(context.res, accessToken, refreshToken)
 
     return { user: updatedUser }
   }

@@ -73,7 +73,7 @@ export class RateLimiter {
         if (count <= limit) return 0
 
         // The key is a client address or a hashed email or an account id, which tells nothing more than the name
-        this.logger.warn({ limit: name }, 'Rate limit exceeded')
+        this.logger.warn({ rateLimit: name, limit, windowMs }, 'Rate limit exceeded')
 
         return Math.ceil(ttl / 1000)
       })

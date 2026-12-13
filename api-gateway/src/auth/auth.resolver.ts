@@ -17,7 +17,7 @@ import { IUsersService } from '../users/users.interface'
 import { User, UserPayload } from '../users/user.model'
 import { SignupUserInput, LoginUserInput } from '../users/user.inputs'
 
-import { userInputError } from '../graphql/errors'
+import { ifNotFound, userInputError } from '../graphql/errors'
 import { PasswordUtils } from '../utils/password.utils'
 
 @Resolver()
@@ -81,11 +81,15 @@ export class AuthResolver implements OnModuleInit {
       this.usersService.findFirst({
         where: JSON.stringify({ email: data.email })
       })
-    ).catch(() => undefined)
+    ).catch(ifNotFound(undefined))
 
     const isSame: boolean = await this.passwordUtils.compare(data.password, isEmpty(user) ? await this.passwordUtils.dummyHash() : user.password)
 
-    if (isEmpty(user) || !isSame) throw userInputError('Unable to login')
+    if (isEmpty(user) || !isSame) {
+      // The account key (a hash of the email) ties failures together without keeping the email in the logs
+      this.logger.warn({ account }, 'Login failed')
+      throw userInputError('Unable to login')
+    }
 
     await this.rateLimiter.reset('loginPerAccount', account)
 
@@ -108,6 +112,7 @@ export class AuthResolver implements OnModuleInit {
     // A refresh token works once. A second use means two holders, one of them possibly a thief: the session was
     // revoked, and both must log in again.
     if (!tokens) {
+      this.logger.warn({ userId: session.user.id }, 'Refresh token reused: session revoked')
       this.authCookies.clear(res)
       throw new UnauthorizedException()
     }

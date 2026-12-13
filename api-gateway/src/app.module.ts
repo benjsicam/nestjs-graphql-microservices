@@ -5,11 +5,10 @@ import { blockFieldSuggestionsPlugin } from '@escape.tech/graphql-armor-block-fi
 import { useCSRFPrevention } from '@graphql-yoga/plugin-csrf-prevention'
 import { useDisableIntrospection } from '@graphql-yoga/plugin-disable-introspection'
 
-import { LoggerModule } from 'nestjs-pino'
-
 import { AuthModule } from './auth/auth.module'
 import { CommentsModule } from './comments/comments.module'
 import { HealthModule } from './health/health.module'
+import { LoggingModule } from './logging/logging.module'
 import { PostsModule } from './posts/posts.module'
 import { UsersModule } from './users/users.module'
 
@@ -17,20 +16,13 @@ import { maskError } from './graphql/errors'
 import { GraphiQLController } from './graphql/graphiql.controller'
 import { limitPlugins } from './graphql/limits'
 import { CSRF_HEADER, corsOptions, parseOrigins } from './graphql/security'
+import { yogaLogger } from './graphql/yoga-logger'
 import { YogaWebSocketDriver, YogaWebSocketDriverConfig } from './graphql/yoga.driver'
 
 @Module({
   imports: [
     ConfigModule.forRoot(),
-    LoggerModule.forRootAsync({
-      imports: [ConfigModule],
-      useFactory: async (configService: ConfigService) => ({
-        pinoHttp: {
-          transport: configService.get<string>('NODE_ENV') !== 'production' ? { target: 'pino-pretty' } : undefined
-        }
-      }),
-      inject: [ConfigService]
-    }),
+    LoggingModule,
     GraphQLModule.forRootAsync<YogaWebSocketDriverConfig>({
       driver: YogaWebSocketDriver,
       imports: [ConfigModule],
@@ -52,6 +44,10 @@ import { YogaWebSocketDriver, YogaWebSocketDriverConfig } from './graphql/yoga.d
           // Origins allowed to open subscriptions
           allowedOrigins,
           maskedErrors: { maskError },
+          // Through the application's logger, as JSON, with the request id
+          logging: yogaLogger({
+            LOG_LEVEL: configService.get<string>('LOG_LEVEL')
+          }),
           plugins: [
             // A request must be JSON or carry the CSRF header, which a cross-site page cannot send without passing CORS
             useCSRFPrevention({ requestHeaders: [CSRF_HEADER] }),

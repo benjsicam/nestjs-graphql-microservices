@@ -1,7 +1,6 @@
 import { join } from 'path'
 import { Module, forwardRef } from '@nestjs/common'
 import { ConfigModule, ConfigService } from '@nestjs/config'
-import { LoggerModule } from 'nestjs-pino'
 import { ClientProxyFactory, Transport, ClientGrpcProxy } from '@nestjs/microservices'
 
 import { PostsTypeResolver } from './posts-type.resolver'
@@ -10,12 +9,13 @@ import { PostsMutationResolver } from './posts-mutation.resolver'
 import { PostsSubscriptionResolver } from './posts-subscription.resolver'
 
 import { UtilsModule } from '../utils/utils.module'
+import { grpcChannelOptions } from '../grpc/client-options'
 import { CommentsModule } from '../comments/comments.module'
 import { UsersModule } from '../users/users.module'
 import { CommonsModule } from '../commons/commons.module'
 
 @Module({
-  imports: [ConfigModule, LoggerModule, CommonsModule, UtilsModule, forwardRef(() => CommentsModule), forwardRef(() => UsersModule)],
+  imports: [ConfigModule, CommonsModule, UtilsModule, forwardRef(() => CommentsModule), forwardRef(() => UsersModule)],
   providers: [
     PostsTypeResolver,
     PostsQueryResolver,
@@ -35,7 +35,8 @@ import { CommonsModule } from '../commons/commons.module'
               enums: String,
               oneofs: true,
               arrays: true
-            }
+            },
+            channelOptions: grpcChannelOptions(configService.get<string>('GRPC_TIMEOUT_MS'))
           }
         })
       },

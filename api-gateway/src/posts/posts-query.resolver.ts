@@ -3,8 +3,6 @@ import { lastValueFrom } from 'rxjs'
 import { ClientGrpcProxy } from '@nestjs/microservices'
 import { Query, Resolver, Args, ID, Int } from '@nestjs/graphql'
 
-import { PinoLogger } from 'nestjs-pino'
-
 import { IPostsService } from './posts.interface'
 import { Post, PostsConnection } from './post.model'
 import { PostCountArgs, PostsArgs } from './post.args'
@@ -20,12 +18,8 @@ export class PostsQueryResolver implements OnModuleInit {
     @Inject('PostsServiceClient')
     private readonly postsServiceClient: ClientGrpcProxy,
 
-    private readonly queryUtils: QueryUtils,
-
-    private readonly logger: PinoLogger
-  ) {
-    logger.setContext(PostsQueryResolver.name)
-  }
+    private readonly queryUtils: QueryUtils
+  ) {}
 
   private postsService: IPostsService
 

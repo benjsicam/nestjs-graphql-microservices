@@ -3,23 +3,14 @@ import { ConfigModule, ConfigService } from '@nestjs/config'
 import { MailerModule as MailModule } from '@nestjs-modules/mailer'
 import { PugAdapter } from '@nestjs-modules/mailer/dist/adapters/pug.adapter'
 
-import { LoggerModule } from 'nestjs-pino'
-
 import { HealthModule } from './health/health.module'
+import { LoggingModule } from './logging/logging.module'
 import { MailerModule } from './mailer/mailer.module'
 
 @Module({
   imports: [
     ConfigModule.forRoot(),
-    LoggerModule.forRootAsync({
-      imports: [ConfigModule],
-      useFactory: async (configService: ConfigService) => ({
-        pinoHttp: {
-          transport: configService.get<string>('NODE_ENV') !== 'production' ? { target: 'pino-pretty' } : undefined
-        }
-      }),
-      inject: [ConfigService]
-    }),
+    LoggingModule,
     MailModule.forRootAsync({
       imports: [ConfigModule],
       useFactory: async (configService: ConfigService) => ({

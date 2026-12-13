@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi, type Mocked } from 'vitest'
 
 import { faker } from '@faker-js/faker'
-import { PinoLogger } from 'nestjs-pino'
 import { Metadata } from '@grpc/grpc-js'
 import { RpcException } from '@nestjs/microservices'
 
@@ -26,9 +25,7 @@ describe('PostsController', () => {
       deleteMany: vi.fn()
     }
 
-    const logger = { setContext: vi.fn(), info: vi.fn() } as unknown as PinoLogger
-
-    controller = new PostsController(service, logger)
+    controller = new PostsController(service)
   })
 
   describe('findMany', () => {

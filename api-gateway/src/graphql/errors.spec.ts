@@ -1,9 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { HttpException } from '@nestjs/common'
 import { GraphQLError } from 'graphql'
+import pino from 'pino'
 
-import { maskError } from './errors'
+import { requestContext } from '../logging/request-context'
+import { createMaskError, ifNotFound, isNotFound, maskError } from './errors'
 
 describe('maskError', () => {
   const wrap = (originalError: Error) => new GraphQLError(originalError.message, { path: ['field'], originalError })
@@ -27,5 +29,72 @@ describe('maskError', () => {
     const error = maskError(wrap(Object.assign(new Error('7 PERMISSION_DENIED: nope'), { code: 7, details: 'You are not allowed to modify this post.' })), 'Unexpected error.') as GraphQLError
 
     expect(error.toJSON()).toEqual({ message: 'You are not allowed to modify this post.', path: ['field'], extensions: { code: 'FORBIDDEN' } })
+  })
+
+  it.each([
+    [6, 'CONFLICT', 'Record already exists.'],
+    [9, 'BAD_USER_INPUT', 'A related record does not exist.'],
+    [10, 'CONFLICT', 'Conflicting change. Try again.']
+  ])('shows gRPC status %s as %s', (code, extension, details) => {
+    const error = maskError(wrap(Object.assign(new Error(`${code} ${details}`), { code, details })), 'Unexpected error.') as GraphQLError
+
+    expect(error.toJSON()).toEqual({ message: details, path: ['field'], extensions: { code: extension } })
+  })
+
+  describe('logging', () => {
+    const setup = () => {
+      const root = pino({ level: 'silent' })
+      const error = vi.spyOn(root, 'error')
+
+      return { error, mask: createMaskError(() => root) }
+    }
+
+    it('logs the original of a masked error, and gives the client the request id', () => {
+      const { error, mask } = setup()
+      const original = Object.assign(new Error('14 UNAVAILABLE: No connection established'), { code: 14, details: 'No connection established' })
+
+      const masked = requestContext.run({ requestId: 'req-1' }, () => mask(wrap(original), 'Unexpected error.')) as GraphQLError
+
+      expect(masked.toJSON()).toEqual({ message: 'Unexpected error.', path: ['field'], extensions: { code: 'INTERNAL_SERVER_ERROR', unexpected: true, requestId: 'req-1' } })
+      expect(error).toHaveBeenCalledWith({ err: original, graphqlPath: 'field' }, 'GraphQL operation failed')
+    })
+
+    it('logs an error thrown outside of a resolver as it is', () => {
+      const { error, mask } = setup()
+      const original = new Error('boom')
+
+      expect((mask(original, 'Unexpected error.') as GraphQLError).extensions).toEqual({ code: 'INTERNAL_SERVER_ERROR', unexpected: true })
+      expect(error).toHaveBeenCalledWith({ err: original, graphqlPath: undefined }, 'GraphQL operation failed')
+    })
+
+    it("logs neither the client's errors nor the application's own GraphQL errors", () => {
+      const { error, mask } = setup()
+      const own = new GraphQLError('Email taken', { extensions: { code: 'BAD_USER_INPUT' } })
+
+      expect(mask(own, 'Unexpected error.')).toBe(own)
+      mask(wrap(new HttpException('Unauthorized', 401)), 'Unexpected error.')
+
+      expect(error).not.toHaveBeenCalled()
+    })
+
+    it('masks without a logger', () => {
+      expect((createMaskError(() => undefined)(new Error('boom'), 'Unexpected error.') as GraphQLError).message).toBe('Unexpected error.')
+    })
+  })
+})
+
+describe('ifNotFound', () => {
+  const notFound = Object.assign(new Error('5 NOT_FOUND: Record not found.'), { code: 5, details: 'Record not found.' })
+  const unavailable = Object.assign(new Error('14 UNAVAILABLE'), { code: 14 })
+
+  it('tells NOT_FOUND from other errors', () => {
+    expect(isNotFound(notFound)).toBe(true)
+    expect(isNotFound(unavailable)).toBe(false)
+    expect(isNotFound(undefined)).toBe(false)
+  })
+
+  it('turns NOT_FOUND into the value, and throws anything else', () => {
+    expect(ifNotFound(null)(notFound)).toBeNull()
+    expect(() => ifNotFound(null)(unavailable)).toThrow(unavailable)
   })
 })

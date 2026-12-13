@@ -3,8 +3,6 @@ import { lastValueFrom } from 'rxjs'
 import { ClientGrpcProxy } from '@nestjs/microservices'
 import { Resolver, Args, Mutation, Context } from '@nestjs/graphql'
 
-import { PinoLogger } from 'nestjs-pino'
-
 import { IUsersService } from './users.interface'
 import { User, UserPayload, DeleteAccountPayload } from './user.model'
 import { UpdateProfileInput, UpdateEmailInput, UpdatePasswordInput } from './user.inputs'
@@ -29,12 +27,8 @@ export class UsersMutationResolver implements OnModuleInit {
 
     private readonly authCookies: AuthCookies,
 
-    private readonly rateLimiter: RateLimiter,
-
-    private readonly logger: PinoLogger
-  ) {
-    logger.setContext(UsersMutationResolver.name)
-  }
+    private readonly rateLimiter: RateLimiter
+  ) {}
 
   private usersService: IUsersService
 

@@ -1,13 +1,11 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { randomUUID } from 'crypto'
-import { PinoLogger } from 'nestjs-pino'
 
 import { PrismaService } from '../prisma/prisma.service'
 import { CommentsService } from './comments.service'
 
 describe('CommentsService (PostgreSQL)', () => {
-  const logger = { setContext: vi.fn(), info: vi.fn() } as unknown as PinoLogger
   const author = randomUUID()
   const post = randomUUID()
   let prisma: PrismaService
@@ -16,7 +14,7 @@ describe('CommentsService (PostgreSQL)', () => {
   beforeAll(async () => {
     prisma = new PrismaService()
     await prisma.onModuleInit()
-    service = new CommentsService(prisma, logger)
+    service = new CommentsService(prisma)
   })
 
   beforeEach(async () => {

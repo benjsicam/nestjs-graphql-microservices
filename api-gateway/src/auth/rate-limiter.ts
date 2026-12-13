@@ -3,6 +3,7 @@ import { createHash } from 'crypto'
 import { Inject, Injectable } from '@nestjs/common'
 import { GraphQLError } from 'graphql'
 import Redis from 'ioredis'
+import { PinoLogger } from 'nestjs-pino'
 
 import { REDIS } from '../redis/redis.module'
 
@@ -55,7 +56,12 @@ export const tooManyRequestsError = (retryAfter: number): GraphQLError =>
 
 @Injectable()
 export class RateLimiter {
-  constructor(@Inject(REDIS) private readonly redis: Redis) {}
+  constructor(
+    @Inject(REDIS) private readonly redis: Redis,
+    private readonly logger: PinoLogger
+  ) {
+    logger.setContext(RateLimiter.name)
+  }
 
   /** Counts a request against each of the limits (name and key), and throws if any of them is exceeded. */
   async consume(...hits: [RateLimitName, string][]): Promise<void> {
@@ -64,7 +70,12 @@ export class RateLimiter {
         const { limit, windowMs } = RATE_LIMITS[name]
         const [count, ttl] = (await this.redis.eval(HIT, 1, `ratelimit:${name}:${key}`, windowMs)) as [number, number]
 
-        return count > limit ? Math.ceil(ttl / 1000) : 0
+        if (count <= limit) return 0
+
+        // The key is a client address or a hashed email or an account id, which tells nothing more than the name
+        this.logger.warn({ limit: name }, 'Rate limit exceeded')
+
+        return Math.ceil(ttl / 1000)
       })
     )
 

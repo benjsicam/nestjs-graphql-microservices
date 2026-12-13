@@ -4,12 +4,11 @@ import { NestFactory } from '@nestjs/core'
 import { Transport, MicroserviceOptions } from '@nestjs/microservices'
 import { Logger } from 'nestjs-pino'
 
-import { LoggerService, INestMicroservice } from '@nestjs/common'
 import { AppModule } from './app.module'
-import { RpcExceptionFilter } from './commons/rpc-exception.filter'
+import { exitOnFatal, handleProcessErrors } from './logging/process-handlers'
 
 async function main() {
-  const app: INestMicroservice = await NestFactory.createMicroservice<MicroserviceOptions>(AppModule, {
+  const app = await NestFactory.createMicroservice<MicroserviceOptions>(AppModule, {
     transport: Transport.GRPC,
     options: {
       url: `${process.env.GRPC_HOST}:${process.env.GRPC_PORT}`,
@@ -21,14 +20,18 @@ async function main() {
         oneofs: true,
         arrays: true
       }
-    }
+    },
+    // Nest's own startup lines go through the JSON logger too, once it exists
+    bufferLogs: true
   })
 
-  app.useLogger(app.get<Logger, LoggerService>(Logger))
-  app.useGlobalFilters(new RpcExceptionFilter())
+  app.useLogger(app.get(Logger))
+  // SIGTERM (a rollout, a scale-down) closes the gRPC server and the database connections before the process exits
   app.enableShutdownHooks()
 
   return app.listen()
 }
 
-main()
+handleProcessErrors()
+
+main().catch(exitOnFatal('Failed to start'))

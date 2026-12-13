@@ -1,8 +1,10 @@
 import { Test } from '@nestjs/testing'
 import { RedisPubSub } from 'graphql-redis-subscriptions'
+import Redis from 'ioredis'
 
 import { AppModule } from './app.module'
 import { HEALTH_CLIENTS } from './health/health.controller'
+import { REDIS } from './redis/redis.module'
 
 describe('AppModule', () => {
   beforeAll(() => {
@@ -28,6 +30,9 @@ describe('AppModule', () => {
     expect(moduleRef.get('CommentsServiceClient').getService).toBeDefined()
     expect(moduleRef.get('PubSubService', { strict: false })).toBeInstanceOf(RedisPubSub)
     expect(Object.keys(moduleRef.get(HEALTH_CLIENTS))).toEqual(['users', 'posts', 'comments'])
+    // Connects on first use
+    expect(moduleRef.get(REDIS, { strict: false })).toEqual(expect.objectContaining({ status: 'wait', options: expect.objectContaining({ keyPrefix: 'gateway:' }) }))
+    expect(moduleRef.get(REDIS, { strict: false })).toBeInstanceOf(Redis)
 
     await moduleRef.get<RedisPubSub>('PubSubService', { strict: false }).close()
   })

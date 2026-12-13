@@ -9,7 +9,7 @@ import { get } from 'lodash'
 import { Strategy, ExtractJwt } from 'passport-jwt'
 
 import { IUsersService } from '../users/users.interface'
-import { User } from '../users/user.model'
+import { RefreshSession } from './auth.service'
 
 @Injectable()
 export class JwtRefreshStrategy extends PassportStrategy(Strategy, 'jwt-refresh') implements OnModuleInit {
@@ -38,12 +38,17 @@ export class JwtRefreshStrategy extends PassportStrategy(Strategy, 'jwt-refresh'
     this.usersService = this.usersServiceClient.getService<IUsersService>('UsersService')
   }
 
-  // A token of an account that no longer exists is refused (401) like an invalid one
-  async validate(payload: any): Promise<User | null> {
-    return lastValueFrom(
+  // A token without a session (issued before sessions existed), or of an account that no longer exists, is refused
+  // (401) like an invalid one. Whether the token is still its session's current one is checked when it is used.
+  async validate(payload: any): Promise<RefreshSession | null> {
+    if (!payload.fam || !payload.jti) return null
+
+    const user = await lastValueFrom(
       this.usersService.findUnique({
         id: payload.sub
       })
     ).catch(() => null)
+
+    return user && { user, session: payload.fam, tokenId: payload.jti }
   }
 }

@@ -1,0 +1,77 @@
+import { createHash } from 'crypto'
+
+import { Inject, Injectable } from '@nestjs/common'
+import { GraphQLError } from 'graphql'
+import Redis from 'ioredis'
+
+import { REDIS } from '../redis/redis.module'
+
+export interface RateLimit {
+  /** Requests allowed in a window */
+  limit: number
+  /** Window length, in milliseconds */
+  windowMs: number
+}
+
+const MINUTE = 60 * 1000
+
+/**
+ * The limits of the auth mutations. They are counted in Redis, so they hold across every gateway replica.
+ * - login: per client IP, against password spraying, and per account (the email as typed, known or not), against
+ *   guessing one account's password from many IPs. A successful login clears its account's count.
+ * - signup: per client IP, against mass account creation and probing for taken emails.
+ * - refreshToken: per client IP.
+ */
+export const RATE_LIMITS = {
+  loginPerIp: { limit: 50, windowMs: 15 * MINUTE },
+  loginPerAccount: { limit: 10, windowMs: 15 * MINUTE },
+  signupPerIp: { limit: 10, windowMs: 60 * MINUTE },
+  refreshPerIp: { limit: 120, windowMs: 15 * MINUTE }
+} satisfies Record<string, RateLimit>
+
+export type RateLimitName = keyof typeof RATE_LIMITS
+
+// A fixed window: the first hit of a window starts its expiry. Returns the count and the time left in the window.
+const HIT = `
+local count = redis.call('INCR', KEYS[1])
+if count == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[1]) end
+return { count, redis.call('PTTL', KEYS[1]) }
+`
+
+/** A key for an account that does not keep the email itself in Redis. Emails differing only in case share it. */
+export const accountKey = (email: string): string => createHash('sha256').update(email.trim().toLowerCase()).digest('base64url')
+
+/**
+ * The error of a request over a limit. It is the same whichever limit was hit, and whether or not the account
+ * exists. The HTTP status is 429, with Retry-After.
+ */
+export const tooManyRequestsError = (retryAfter: number): GraphQLError =>
+  new GraphQLError('Too many attempts. Try again later.', {
+    extensions: { code: 'TOO_MANY_REQUESTS', retryAfter, http: { status: 429, headers: { 'retry-after': String(retryAfter) } } }
+  })
+
+@Injectable()
+export class RateLimiter {
+  constructor(@Inject(REDIS) private readonly redis: Redis) {}
+
+  /** Counts a request against each of the limits (name and key), and throws if any of them is exceeded. */
+  async consume(...hits: [RateLimitName, string][]): Promise<void> {
+    const results = await Promise.all(
+      hits.map(async ([name, key]) => {
+        const { limit, windowMs } = RATE_LIMITS[name]
+        const [count, ttl] = (await this.redis.eval(HIT, 1, `ratelimit:${name}:${key}`, windowMs)) as [number, number]
+
+        return count > limit ? Math.ceil(ttl / 1000) : 0
+      })
+    )
+
+    const retryAfter = Math.max(...results)
+
+    if (retryAfter > 0) throw tooManyRequestsError(retryAfter)
+  }
+
+  /** Clears a count, such as an account's failed logins once it logs in. */
+  async reset(name: RateLimitName, key: string): Promise<void> {
+    await this.redis.del(`ratelimit:${name}:${key}`)
+  }
+}

@@ -2,12 +2,15 @@ import { readFileSync } from 'fs'
 import { join } from 'path'
 
 import { GraphQLSchemaHost } from '@nestjs/graphql'
+import { JwtService } from '@nestjs/jwt'
 import { NestFastifyApplication } from '@nestjs/platform-fastify'
 import { Kind, NoUnusedFragmentsRule, parse, print, specifiedRules, validate } from 'graphql'
 import { createClient, Client } from 'graphql-ws'
+import Redis from 'ioredis'
 import WebSocket from 'ws'
 import { of, throwError } from 'rxjs'
 
+import { RATE_LIMITS } from './auth/rate-limiter'
 import { LIMITS, limitRules } from './graphql/limits'
 import { CSRF_HEADER } from './graphql/security'
 import { startApp } from './testing/app'
@@ -20,13 +23,14 @@ describe('API gateway (end to end)', () => {
   let posts: FakeService
   let comments: FakeService
   let health: Record<string, jest.Mock>
+  let redis: Redis
 
   const ALLOWED_ORIGIN = 'https://app.example.com'
 
-  const gql = async (query: string, variables: Record<string, any> = {}, cookie = '') => {
+  const gql = async (query: string, variables: Record<string, any> = {}, cookie = '', headers: Record<string, string> = {}) => {
     const response = await fetch(url, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', cookie },
+      headers: { 'content-type': 'application/json', cookie, ...headers },
       body: JSON.stringify({ query, variables })
     })
 
@@ -46,14 +50,15 @@ describe('API gateway (end to end)', () => {
   }
 
   beforeAll(async () => {
-    ;({ app, url, users, posts, comments, health } = await startApp({ CORS_ORIGINS: `${ALLOWED_ORIGIN}, https://admin.example.com/` }))
+    ;({ app, url, users, posts, comments, health, redis } = await startApp({ CORS_ORIGINS: `${ALLOWED_ORIGIN}, https://admin.example.com/`, TRUST_PROXY: '127.0.0.1' }))
   })
 
   afterAll(async () => {
     await app.close()
   })
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    await redis.flushall()
     users.rows.length = 0
     posts.rows.length = 0
     comments.rows.length = 0
@@ -270,13 +275,77 @@ describe('API gateway (end to end)', () => {
       ])
     })
 
-    it('refreshes tokens with the refresh cookie', async () => {
+    const REFRESH = 'mutation { refreshToken { user { id } } }'
+
+    const expectUnauthorized = (body: any) => expect(body.errors).toEqual([expect.objectContaining({ message: 'Unauthorized', extensions: { code: 'UNAUTHENTICATED' } })])
+
+    const clearedCookies = [expect.stringMatching(/^access-token=; Max-Age=0;/), expect.stringMatching(/^refresh-token=; Max-Age=0;/)]
+
+    it('refreshes tokens with the refresh cookie, which then gives a new refresh token', async () => {
       const { user, cookie } = await signupAndLogin()
 
-      const { body, cookies } = await gql('mutation { refreshToken { user { id } } }', {}, cookie)
+      const first = await gql(REFRESH, {}, cookie)
 
-      expect(body.data.refreshToken.user.id).toBe(user.id)
-      expect(cookies).toHaveLength(2)
+      expect(first.body.data.refreshToken.user.id).toBe(user.id)
+      expect(first.cookies).toHaveLength(2)
+
+      const second = await gql(REFRESH, {}, cookieHeader(first.cookies))
+
+      expect(second.body.data.refreshToken.user.id).toBe(user.id)
+      expect(cookieHeader(second.cookies)).not.toBe(cookieHeader(first.cookies))
+    })
+
+    it('takes a refresh token once, and revokes its session when it comes back', async () => {
+      const { cookie } = await signupAndLogin()
+
+      const refreshed = await gql(REFRESH, {}, cookie)
+
+      // The old token again: whoever holds it, the session is revoked and its cookies cleared
+      const replay = await gql(REFRESH, {}, cookie)
+
+      expectUnauthorized(replay.body)
+      expect(replay.cookies).toEqual(clearedCookies)
+
+      // So the token it had been replaced with no longer works either
+      const after = await gql(REFRESH, {}, cookieHeader(refreshed.cookies))
+
+      expectUnauthorized(after.body)
+    })
+
+    it('revokes the refresh token at logout, and only that session', async () => {
+      const { cookie } = await signupAndLogin()
+      const other = await gql('mutation($data: LoginUserInput!) { login(data: $data) { user { id } } }', { data: { email: 'jane@example.com', password: 'correct horse battery' } })
+
+      await gql('mutation { logout }', {}, cookie)
+
+      const { body, cookies } = await gql(REFRESH, {}, cookie)
+
+      expectUnauthorized(body)
+      expect(cookies).toEqual(clearedCookies)
+
+      const stillLoggedIn = await gql(REFRESH, {}, cookieHeader(other.cookies))
+
+      expect(stillLoggedIn.body.errors).toBeUndefined()
+    })
+
+    it.each([
+      ['no cookie', ''],
+      ['an invalid refresh token', 'refresh-token=not-a-token']
+    ])('logs out with %s', async (_, cookie) => {
+      const { body, cookies } = await gql('mutation { logout }', {}, cookie)
+
+      expect(body.data.logout).toBe(true)
+      expect(cookies).toEqual(clearedCookies)
+    })
+
+    it('refuses a refresh token without a session, such as one issued before sessions existed', async () => {
+      const { user } = await signupAndLogin()
+
+      const legacy = app.get<JwtService>('JwtRefreshTokenService', { strict: false }).sign({ user: user.email }, { subject: user.id })
+
+      const { body } = await gql(REFRESH, {}, `refresh-token=${legacy}`)
+
+      expectUnauthorized(body)
     })
 
     it('rejects a duplicate email', async () => {
@@ -316,6 +385,103 @@ describe('API gateway (end to end)', () => {
       const { body } = await gql('{ me { id } }')
 
       expect(body.errors[0]).toEqual(expect.objectContaining({ message: 'Unauthorized', extensions: { code: 'UNAUTHENTICATED' } }))
+    })
+  })
+
+  describe('rate limiting', () => {
+    const LOGIN = 'mutation($data: LoginUserInput!) { login(data: $data) { user { id } } }'
+    const SIGNUP = 'mutation($data: SignupUserInput!) { signup(data: $data) { user { id } } }'
+
+    const from = (ip: string) => ({ 'x-forwarded-for': ip })
+
+    const login = (email: string, password: string, ip: string) => gql(LOGIN, { data: { email, password } }, '', from(ip))
+
+    const expectLimited = ({ body, cookies, response }: Awaited<ReturnType<typeof gql>>) => {
+      expect(response.status).toBe(429)
+      expect(Number(response.headers.get('retry-after'))).toBeGreaterThan(0)
+      expect(body).toEqual({
+        data: null,
+        errors: [
+          {
+            message: 'Too many attempts. Try again later.',
+            locations: [{ line: 1, column: expect.any(Number) }],
+            path: [expect.any(String)],
+            extensions: { code: 'TOO_MANY_REQUESTS', retryAfter: Number(response.headers.get('retry-after')) }
+          }
+        ]
+      })
+      expect(cookies).toEqual([])
+    }
+
+    it.each([
+      ['an existing account', 'jane@example.com'],
+      ['an unknown email', 'nobody@example.com']
+    ])('limits login attempts on %s alike, from any number of addresses', async (_, email) => {
+      await signupAndLogin()
+
+      for (let attempt = 0; attempt < RATE_LIMITS.loginPerAccount.limit; attempt++) {
+        const { body } = await login(email, 'wrong password', `10.0.0.${attempt}`)
+
+        expect(body.errors[0].message).toBe('Unable to login')
+      }
+
+      // Even with the right password, and in another case
+      const limited = await login(email.toUpperCase(), 'correct horse battery', '10.0.1.1')
+
+      expectLimited(limited)
+    })
+
+    it("clears an account's failed attempts when it logs in", async () => {
+      await signupAndLogin()
+
+      for (let round = 0; round < 2; round++) {
+        for (let attempt = 0; attempt < RATE_LIMITS.loginPerAccount.limit - 1; attempt++) {
+          await login('jane@example.com', 'wrong password', `10.0.${round}.${attempt}`)
+        }
+
+        const { body } = await login('jane@example.com', 'correct horse battery', '10.0.9.9')
+
+        expect(body.data.login.user.id).toBeDefined()
+      }
+    })
+
+    it('limits login attempts per client address', async () => {
+      for (let attempt = 0; attempt < RATE_LIMITS.loginPerIp.limit; attempt++) {
+        await login(`user${attempt}@example.com`, 'wrong password', '10.0.2.1')
+      }
+
+      expectLimited(await login('another@example.com', 'wrong password', '10.0.2.1'))
+
+      const otherAddress = await login('another@example.com', 'wrong password', '10.0.2.2')
+
+      expect(otherAddress.body.errors[0].message).toBe('Unable to login')
+    })
+
+    it('limits signups per client address', async () => {
+      const signup = (n: number, ip: string) => gql(SIGNUP, { data: { name: 'Jane', email: `jane${n}@example.com`, password: 'correct horse battery' } }, '', from(ip))
+
+      for (let n = 0; n < RATE_LIMITS.signupPerIp.limit; n++) {
+        expect((await signup(n, '10.0.3.1')).body.errors).toBeUndefined()
+      }
+
+      expectLimited(await signup(100, '10.0.3.1'))
+      expect(users.rows).toHaveLength(RATE_LIMITS.signupPerIp.limit)
+    })
+
+    it('limits token refreshes per client address', async () => {
+      const { cookie } = await signupAndLogin()
+      const { limit, windowMs } = RATE_LIMITS.refreshPerIp
+
+      // As if the address had already used up its refreshes
+      await redis.set('ratelimit:refreshPerIp:10.0.4.1', limit, 'PX', windowMs)
+
+      expectLimited(await gql('mutation { refreshToken { user { id } } }', {}, cookie, from('10.0.4.1')))
+    })
+
+    it('counts the address the trusted proxy forwarded', async () => {
+      await login('jane@example.com', 'wrong password', '203.0.113.7, 10.0.5.1')
+
+      await expect(redis.get('ratelimit:loginPerIp:10.0.5.1')).resolves.toBe('1')
     })
   })
 

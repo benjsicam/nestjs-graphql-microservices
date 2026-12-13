@@ -1,15 +1,15 @@
 import { networkInterfaces } from 'os'
 
 import { NestFactory } from '@nestjs/core'
-import { NestFastifyApplication, FastifyAdapter } from '@nestjs/platform-fastify'
+import { NestFastifyApplication } from '@nestjs/platform-fastify'
 import { ConfigService } from '@nestjs/config'
 import { Logger } from 'nestjs-pino'
 
 import { AppModule } from './app.module'
-import { setupApp } from './app.setup'
+import { createAdapter, setupApp } from './app.setup'
 
 async function main() {
-  const app = await setupApp(await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter()))
+  const app = await setupApp(await NestFactory.create<NestFastifyApplication>(AppModule, createAdapter()))
   const configService: ConfigService = app.get(ConfigService)
 
   app.useLogger(app.get(Logger))

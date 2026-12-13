@@ -4,7 +4,9 @@ name: Deploy
 # to dev, then staging, then prod. It starts once CI has passed for a push to master,
 # or by hand (Actions > Deploy > Run workflow) for the commit at the tip of master.
 # Staging and prod wait for whatever protection rules their GitHub Environments have,
-# such as required reviewers; see "Continuous delivery" in the README.
+# such as required reviewers; see "Continuous delivery" in the README. Each environment
+# deploys a commit only while it is still the tip of master, so runs that finish out of
+# order never roll an environment back.
 on:
   workflow_run:
     workflows: [CI]
@@ -52,9 +54,23 @@ jobs:
         with:
           ref: ${{ env.SHA }}
 
-      - name: Image name
+      # "latest" moves only while this commit is still the tip of master, so a run that
+      # finishes after a newer one can't point it back at an older commit.
+      - name: Image name and tags
         id: name
-        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}/${{ matrix.image }}" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}/${{ matrix.image }}"
+          echo "image=${image}" >> "$GITHUB_OUTPUT"
+          {
+            echo "tags<<EOF"
+            echo "${image}:${SHA}"
+            if [ "$(gh api "repos/${GITHUB_REPOSITORY}/commits/master" --jq .sha)" = "${SHA}" ]; then
+              echo "${image}:latest"
+            fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@v4
 
@@ -70,9 +86,7 @@ jobs:
         with:
           context: ${{ matrix.context }}
           push: true
-          tags: |
-            ${{ steps.name.outputs.image }}:${{ env.SHA }}
-            ${{ steps.name.outputs.image }}:latest
+          tags: ${{ steps.name.outputs.tags }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ env.SHA }}

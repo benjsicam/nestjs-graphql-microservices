@@ -13,27 +13,30 @@ resources:
   - namespace.yaml
   - ../../base
 
-# CI pins each image to the commit it built, for example:
-#   kustomize edit set image api-gateway=registry.example.com/api-gateway:$CI_COMMIT_SHORT_SHA
+# Images are built and pushed to GitHub Container Registry by .github/workflows/deploy.yml,
+# tagged with the full commit SHA and "latest". The workflow pins every image to the
+# commit it deploys, for example:
+#   kustomize edit set image api-gateway=ghcr.io/benjsicam/nestjs-graphql-microservices/api-gateway:<sha>
 images:
   - name: api-gateway
-    newName: registry.example.com/nestjs-graphql-microservices/api-gateway
-    newTag: dev
+    newName: ghcr.io/benjsicam/nestjs-graphql-microservices/api-gateway
+    newTag: latest
   - name: users-svc
-    newName: registry.example.com/nestjs-graphql-microservices/users-svc
-    newTag: dev
+    newName: ghcr.io/benjsicam/nestjs-graphql-microservices/users-svc
+    newTag: latest
   - name: posts-svc
-    newName: registry.example.com/nestjs-graphql-microservices/posts-svc
-    newTag: dev
+    newName: ghcr.io/benjsicam/nestjs-graphql-microservices/posts-svc
+    newTag: latest
   - name: comments-svc
-    newName: registry.example.com/nestjs-graphql-microservices/comments-svc
-    newTag: dev
+    newName: ghcr.io/benjsicam/nestjs-graphql-microservices/comments-svc
+    newTag: latest
   - name: mailer-svc
-    newName: registry.example.com/nestjs-graphql-microservices/mailer-svc
-    newTag: dev
+    newName: ghcr.io/benjsicam/nestjs-graphql-microservices/mailer-svc
+    newTag: latest
 
-# Copy each secrets/*.env.example to secrets/*.env and fill it in (the .env files are
-# git-ignored). The generated names carry a content hash, so changing a secret rolls
+# The Deploy workflow writes secrets/*.env from the GitHub Environment's DATABASE_ENV,
+# CACHE_ENV, JWT_ENV and SMTP_ENV secrets. To apply by hand, copy each
+# secrets/*.env.example to secrets/*.env and fill it in (the .env files are git-ignored). The generated names carry a content hash, so changing a secret rolls
 # the pods that use it. For production, prefer an operator such as External Secrets
 # that syncs from a vault, and drop this block.
 secretGenerator:

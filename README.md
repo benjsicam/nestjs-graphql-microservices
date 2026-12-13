@@ -171,11 +171,34 @@ npm run test:integration
 
 The gateway's suite starts the whole GraphQL application in-process with in-memory fakes of the microservices and Redis ([`ioredis-mock`](https://github.com/stipsan/ioredis-mock), which runs the Lua scripts), sends its GraphQL operations over HTTP with [Supertest](https://github.com/forwardemail/supertest) (subscriptions over a `graphql-ws` WebSocket), and covers queries, mutations, auth cookies, refresh token rotation and revocation, revocation on email and password change, password resets, the mails of each action, rate limits, CSRF prevention, CORS, limits, error masking, subscriptions and the health endpoints. It also checks the sample operations in `api-gateway/src/graphql/examples.graphql` against the schema and the operation limits, and the gateway's behaviour with `NODE_ENV=production`.
 
-[GitHub Actions](.github/workflows/ci.yml) runs lint, build, unit tests with the coverage gate and the integration suites for every package, then builds the Docker Compose stack and waits for every health check to pass. The per-service `.gitlab-ci.yml` files run the same tests on GitLab.
+[GitHub Actions](.github/workflows/ci.yml) runs lint, build, unit tests with the coverage gate and the integration suites for every package, then builds the Docker Compose stack and waits for every health check to pass. [Another workflow](.github/workflows/k8s.yml) builds every Kustomize overlay and validates it with kubeconform. All CI/CD runs on GitHub Actions.
 
 ## Deployment
 
 Deployment is done with containers in mind. A Docker Compose file along with Dockerfiles for the GraphQL API Gateway and each microservice are given to run the whole thing on any machine. For production, [k8s/](k8s/README.md) has Kustomize manifests with dev, staging and prod overlays, horizontal (CPU) and vertical (memory) autoscaling, and hardened pod settings; see its README for prerequisites and sizing. [Istio](https://istio.io/) or another service mesh adds per-request gRPC load balancing, distributed tracing and other observability.
+
+### Continuous delivery
+
+The [Deploy workflow](.github/workflows/deploy.yml) starts when CI passes on `master` (or by hand from the Actions tab, for the tip of `master`):
+
+1. It builds the five images and pushes them to GitHub Container Registry as `ghcr.io/benjsicam/nestjs-graphql-microservices/<service>`, tagged with the full commit SHA and `latest`, with signed build provenance (`gh attestation verify oci://<image>:<sha> -R benjsicam/nestjs-graphql-microservices`).
+2. It deploys to the `dev`, then `staging`, then `prod` [GitHub Environment](https://docs.github.com/actions/deployment/targeting-different-environments/using-environments-for-deployment): for each it [writes the secret files, pins every image to the commit and applies the Kustomize overlay](.github/workflows/deploy-environment.yml) (namespaces `dev`, `stg` and `prod`), then waits for every Deployment to roll out.
+
+One-time setup in the repository's **Settings**:
+
+* **Environments**: create `dev`, `staging` and `prod`. Limit their deployment branches to `master`, and add required reviewers to `staging` and `prod` so those rollouts wait for an approval. Without reviewers, a green `master` goes all the way to production.
+* **Environment secrets**, in each of the three:
+
+  | Secret         | Contents                                                                                                                                      |
+  |----------------|-----------------------------------------------------------------------------------------------------------------------------------------------|
+  | `KUBE_CONFIG`  | A kubeconfig (plain YAML) for that cluster, ideally for a service account allowed to manage only that namespace's workloads, config and secrets |
+  | `DATABASE_ENV` | The contents of `secrets/database.env` (see `k8s/overlays/<env>/secrets/database.env.example`)                                                |
+  | `CACHE_ENV`    | The contents of `secrets/cache.env`                                                                                                           |
+  | `JWT_ENV`      | The contents of `secrets/jwt.env`                                                                                                             |
+  | `SMTP_ENV`     | The contents of `secrets/smtp.env`                                                                                                            |
+
+  An optional `APP_URL` environment variable is shown as the deployment's link.
+* **Packages**: GitHub Container Registry packages start private. Either make the five packages public, or give each namespace an image pull secret for `ghcr.io` (a token with `read:packages`) and reference it from the service accounts.
 
 ## How to Run
 

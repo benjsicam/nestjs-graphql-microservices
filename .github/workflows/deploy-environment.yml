@@ -1,0 +1,124 @@
+name: Deploy environment
+
+# Applies one Kustomize overlay with every image pinned to the commit that was built.
+# Called by deploy.yml once per environment. The secrets come from the GitHub
+# Environment of the same name.
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: GitHub Environment to deploy to (dev, staging or prod)
+        required: true
+        type: string
+      overlay:
+        description: Directory under k8s/overlays
+        required: true
+        type: string
+      sha:
+        description: Commit whose images to deploy
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  KUSTOMIZE_VERSION: v5.8.3
+  KUBECTL_VERSION: v1.35.12
+  ROLLOUT_TIMEOUT: 10m
+
+jobs:
+  deploy:
+    name: Deploy to ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ inputs.environment }}
+      url: ${{ vars.APP_URL }}
+    # One rollout per environment at a time; a newer run waits instead of cancelling one midway.
+    concurrency:
+      group: deploy-${{ inputs.environment }}
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: k8s/overlays/${{ inputs.overlay }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.sha }}
+
+      - uses: azure/setup-kubectl@v5
+        with:
+          version: ${{ env.KUBECTL_VERSION }}
+
+      - name: Install kustomize
+        working-directory: ${{ runner.temp }}
+        run: |
+          base="https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2F${KUSTOMIZE_VERSION}"
+          tarball="kustomize_${KUSTOMIZE_VERSION}_linux_amd64.tar.gz"
+          curl -fsSLO "${base}/${tarball}"
+          curl -fsSLO "${base}/checksums.txt"
+          sha256sum --ignore-missing --check checksums.txt
+          tar -xzf "${tarball}" kustomize
+          echo "${RUNNER_TEMP}" >> "$GITHUB_PATH"
+
+      - name: Write kubeconfig
+        env:
+          KUBE_CONFIG: ${{ secrets.KUBE_CONFIG }}
+        run: |
+          if [ -z "${KUBE_CONFIG}" ]; then
+            echo "::error::Secret KUBE_CONFIG is not set in the ${{ inputs.environment }} environment"
+            exit 1
+          fi
+          umask 077
+          printf '%s\n' "${KUBE_CONFIG}" > "${RUNNER_TEMP}/kubeconfig"
+          echo "KUBECONFIG=${RUNNER_TEMP}/kubeconfig" >> "$GITHUB_ENV"
+
+      # The overlay's secretGenerator reads these git-ignored files.
+      - name: Write secret env files
+        env:
+          DATABASE_ENV: ${{ secrets.DATABASE_ENV }}
+          CACHE_ENV: ${{ secrets.CACHE_ENV }}
+          JWT_ENV: ${{ secrets.JWT_ENV }}
+          SMTP_ENV: ${{ secrets.SMTP_ENV }}
+        run: |
+          umask 077
+          missing=0
+          for name in database cache jwt smtp; do
+            var="${name^^}_ENV"
+            if [ -z "${!var}" ]; then
+              echo "::error::Secret ${var} is not set in the ${{ inputs.environment }} environment"
+              missing=1
+            fi
+            printf '%s\n' "${!var}" > "secrets/${name}.env"
+          done
+          exit "${missing}"
+
+      - name: Pin images to ${{ inputs.sha }}
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          registry="ghcr.io/${GITHUB_REPOSITORY,,}"
+          for image in api-gateway users-svc posts-svc comments-svc mailer-svc; do
+            kustomize edit set image "${image}=${registry}/${image}:${SHA}"
+          done
+
+      - name: Build manifests
+        run: kustomize build . > "${RUNNER_TEMP}/manifests.yaml"
+
+      # Secret values are masked in kubectl diff output. Exit code 1 only means "differences found".
+      - name: Diff
+        run: kubectl diff -f "${RUNNER_TEMP}/manifests.yaml" || [ "$?" -eq 1 ]
+
+      - name: Apply
+        run: kubectl apply -f "${RUNNER_TEMP}/manifests.yaml"
+
+      - name: Wait for rollouts
+        run: |
+          namespace="$(awk '$1 == "namespace:" { print $2; exit }' kustomization.yaml)"
+          for deployment in $(kubectl -n "${namespace}" get deployments -o name); do
+            kubectl -n "${namespace}" rollout status "${deployment}" --timeout "${ROLLOUT_TIMEOUT}"
+          done
+
+      - name: Remove credentials
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/kubeconfig" secrets/*.env

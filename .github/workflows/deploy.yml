@@ -1,0 +1,113 @@
+name: Deploy
+
+# Builds the five images, pushes them to GitHub Container Registry and rolls them out
+# to dev, then staging, then prod. It starts once CI has passed for a push to master,
+# or by hand (Actions > Deploy > Run workflow) for the commit at the tip of master.
+# Staging and prod wait for whatever protection rules their GitHub Environments have,
+# such as required reviewers; see "Continuous delivery" in the README.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  images:
+    name: Image ${{ matrix.image }}
+    # Only a successful CI run for a push to this repository's master, never a pull
+    # request (a fork's branch can also be called master).
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' ||
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - image: api-gateway
+            context: api-gateway
+          - image: users-svc
+            context: microservices/users-svc
+          - image: posts-svc
+            context: microservices/posts-svc
+          - image: comments-svc
+            context: microservices/comments-svc
+          - image: mailer-svc
+            context: microservices/mailer-svc
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SHA }}
+
+      - name: Image name
+        id: name
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}/${{ matrix.image }}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        id: push
+        uses: docker/build-push-action@v7
+        with:
+          context: ${{ matrix.context }}
+          push: true
+          tags: |
+            ${{ steps.name.outputs.image }}:${{ env.SHA }}
+            ${{ steps.name.outputs.image }}:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ env.SHA }}
+            org.opencontainers.image.title=${{ matrix.image }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+      # Signed SLSA build provenance, checked with: gh attestation verify oci://<image> -R <owner>/<repo>
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ${{ steps.name.outputs.image }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+  dev:
+    needs: images
+    uses: ./.github/workflows/deploy-environment.yml
+    with:
+      environment: dev
+      overlay: dev
+      sha: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+  staging:
+    needs: dev
+    uses: ./.github/workflows/deploy-environment.yml
+    with:
+      environment: staging
+      overlay: staging
+      sha: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+  prod:
+    needs: staging
+    uses: ./.github/workflows/deploy-environment.yml
+    with:
+      environment: prod
+      overlay: prod
+      sha: ${{ github.event.workflow_run.head_sha || github.sha }}

@@ -730,6 +730,19 @@ describe('API gateway (end to end)', () => {
       expect(ok.body.data.updatePassword.user.id).toBeDefined()
     })
 
+    it('checks the current password against the hash read for it, not the cached user', async () => {
+      const { cookie } = await signupAndLogin()
+      const [{ id }] = users.rows
+
+      await gql(
+        'mutation($data: UpdatePasswordInput) { updatePassword(data: $data) { user { id } } }',
+        { data: { currentPassword: 'wrong', newPassword: 'new password 1', confirmPassword: 'new password 1' } },
+        cookie
+      )
+
+      expect(users.calls).toContainEqual({ method: 'findFirst', args: [{ where: JSON.stringify({ id }), select: ['password'] }] })
+    })
+
     it('deletes the account', async () => {
       const { cookie } = await signupAndLogin()
 

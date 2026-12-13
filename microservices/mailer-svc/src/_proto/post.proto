@@ -43,8 +43,10 @@ message FindPostsBatchPayload {
 }
 
 service PostsService {
+  // A lookup by ids only (where {"id":{"in":[...]}}) reads through the service's cache.
   rpc findMany (commons.Query) returns (FindPostsPayload) {}
   rpc findManyBatch (commons.BatchQuery) returns (FindPostsBatchPayload) {}
+  // From the service's cache when it holds the post.
   rpc findUnique (commons.Id) returns (Post) {}
   rpc findFirst (commons.Query) returns (Post) {}
   rpc count (commons.Query) returns (commons.Count) {}

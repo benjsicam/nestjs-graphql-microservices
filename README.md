@@ -87,7 +87,7 @@ Mails never hold up or fail the user's action: the gateway sends them after answ
 
 ### Persistence Layer
 
-[PostgreSQL](https://www.postgresql.org/) 19 is used as the database and [Prisma ORM](https://www.prisma.io/orm) 7 is used as the Object-Relational Mapper (ORM). Each database-backed microservice (users, posts, comments) owns its own database and keeps its schema in `prisma/schema.prisma`, with migrations under `prisma/migrations`. [Redis](https://redis.io/) 8 backs GraphQL subscriptions.
+[PostgreSQL](https://www.postgresql.org/) 19 is used as the database and [Prisma ORM](https://www.prisma.io/orm) 7 is used as the Object-Relational Mapper (ORM). Each database-backed microservice (users, posts, comments) owns its own database and keeps its schema in `prisma/schema.prisma`, with migrations under `prisma/migrations`. [Redis](https://redis.io/) 8 backs GraphQL subscriptions and the gateway's security state, and a second Redis caches records for the services (see [Caching](#caching)).
 
 #### Filtering and sorting
 
@@ -135,6 +135,18 @@ Migrations bypass the pooler because Prisma Migrate holds a session-level adviso
 
 The pooled URL needs no `pgbouncer=true`: that flag was for Prisma's old query engine and PgBouncer before 1.21. Prisma 7's `pg` driver adapter sends unnamed statements and qualifies the schema in each query, which transaction pooling handles as-is; PgBouncer also has `max_prepared_statements` set. If the flag is present, the services drop it.
 
+#### Caching
+
+users-svc, posts-svc and comments-svc cache their records by id in Redis, for `CACHE_TTL_SECONDS` (300 by default), shared by every replica of a service. These are the reads made most: the gateway looks up the signed-in user on every authenticated request, and the author of each post and comment, and the post of each comment, it returns. Both ways of reading by id go through the cache: `findUnique`, and a `findMany` whose `where` is only `{ id: { in: [...] } }` (no `select`, `orderBy` or cursor, and a page that holds every id), as a batch of lookups by id sends. A batch takes one `MGET`, and one database query for the records the cache does not hold. Each service caches only its own records, next to its database, and uncaches them in the same code that writes them, so no other component has to know when a record changes.
+
+* **Writes.** `update` and `deleteMany` mark the records they change in Redis before writing (for 60 seconds, longer than a database call can take, renewed after the write), and a marked record is neither served from the cache nor cached again. So a read that started before a write cannot cache what it read once the write is done, on any replica (unless that read took longer than the 60 seconds), and a record is not served older than its last write. `deleteMany` works in batches of 1,000: it looks up the ids that its `where` matches, marks them, and deletes exactly those, until a batch is not full. `create` needs nothing: no miss is cached.
+* **Failures.** Reads fail open: while Redis is down or slow (500 ms), they read the database, and one warning is logged when the cache goes away and one line when it is back. Writes that change cached records fail closed: if they cannot mark the records, they do not happen, and answer `UNAVAILABLE`, so that Redis coming back can never serve a record from before them. Creating records and every read keep working without Redis.
+* **Not cached, on purpose:**
+  * The password hash. `findUnique` and `findMany` of users-svc leave it out, cached or not (`findMany` returns it only when its `select` asks for it); login and the current-password checks of `updateEmail` and `updatePassword` ask for it with `findFirst`, from the database. The signed-in user that the gateway keeps for a request no longer carries it either.
+  * Revocation state: the per-account token versions, refresh sessions and password reset tokens stay in the gateway's Redis and are read on every request, so a cached user can never outlive a sign-out, a password change or a revoked token. A deleted account is uncached when it is deleted, so its tokens stop working at once.
+  * Lists and counts (any other `findMany`, `findFirst`, `count`): their keys would be every possible `where`, `orderBy` and cursor, and any write could change any of them. Their indexes in Postgres serve them.
+* **Separate Redis.** The cache uses a Redis of its own (`entity-cache` in Docker Compose and Kubernetes), bounded with `maxmemory` and `allkeys-lru`, without persistence. The gateway's Redis must never evict (`noeviction`): an evicted token version would make revoked tokens valid again. Keys are prefixed with the service (`users-svc:user:v1:<id>`), and the `v1` changes with what is cached, so that two versions of a service never read each other's records during a rollout.
+
 ## Logging and errors
 
 Every service logs with [pino](https://getpino.io/) (through [`nestjs-pino`](https://github.com/iamolegga/nestjs-pino)): one JSON object per line on stdout, for Docker or the cluster's log collector, with the level as a word, an ISO timestamp, the service's name, the host and the request id.
@@ -171,7 +183,7 @@ Each package has a [Vitest](https://vitest.dev/) suite that fails below 90% stat
 npm run test:coverage
 ```
 
-The database-backed services also have integration suites that run against a real PostgreSQL database (apply the migrations first):
+The database-backed services also have integration suites that run against a real PostgreSQL database and Redis (`REDIS_HOST`, `REDIS_PORT`; apply the migrations first). They check that records are cached, and are not served from the cache after an update or a delete:
 
 ```bash
 npm run prisma:migrate

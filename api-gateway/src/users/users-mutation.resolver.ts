@@ -70,7 +70,7 @@ export class UsersMutationResolver implements OnModuleInit {
     await this.rateLimiter.consume(['passwordCheckPerAccount', user.id])
 
     // The password first, so that only the account's owner learns whether an email is taken
-    const isSame: boolean = await this.passwordUtils.compare(data.currentPassword, user.password)
+    const isSame: boolean = await this.isCurrentPassword(user, data.currentPassword)
 
     if (!isSame) throw userInputError('Error updating email. Kindly check the email or password provided')
 
@@ -108,7 +108,7 @@ export class UsersMutationResolver implements OnModuleInit {
   async updatePassword(@Context() context: any, @CurrentUser() user: User, @Args('data', { nullable: true }) data: UpdatePasswordInput): Promise<UserPayload> {
     await this.rateLimiter.consume(['passwordCheckPerAccount', user.id])
 
-    const isSame: boolean = await this.passwordUtils.compare(data.currentPassword, user.password)
+    const isSame: boolean = await this.isCurrentPassword(user, data.currentPassword)
     const isConfirmed: boolean = data.newPassword === data.confirmPassword
 
     if (!isSame || !isConfirmed) {
@@ -145,6 +145,21 @@ export class UsersMutationResolver implements OnModuleInit {
         })
       })
     )
+  }
+
+  /**
+   * Whether this is the account's password. The signed-in user comes from the users service's cache, which never holds
+   * the password hash: it is read from the database, only here.
+   */
+  private async isCurrentPassword(user: User, password: string): Promise<boolean> {
+    const { password: hash } = await lastValueFrom(
+      this.usersService.findFirst({
+        where: JSON.stringify({ id: user.id }),
+        select: ['password']
+      })
+    )
+
+    return this.passwordUtils.compare(password, hash)
   }
 
   /**

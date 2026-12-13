@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto'
 import { Observable, of, throwError } from 'rxjs'
+import { omit } from 'lodash'
 
 /**
  * In-memory stand-ins for the gRPC microservices, used by the gateway's end-to-end tests.
@@ -31,6 +32,9 @@ const parse = (where?: string): Row => (where ? JSON.parse(where) : {})
 
 export class FakeService {
   readonly rows: Row[] = []
+
+  /** @param omitFromFindUnique fields that findUnique leaves out, as the users service does with the password hash */
+  constructor(private readonly omitFromFindUnique: string[] = []) {}
 
   readonly calls: { method: string; args: any[] }[] = []
 
@@ -73,7 +77,7 @@ export class FakeService {
 
     const row = this.rows.find((candidate) => candidate.id === id)
 
-    return row ? of(row) : throwError(() => grpcError(5, 'Record not found.'))
+    return row ? of(omit(row, this.omitFromFindUnique)) : throwError(() => grpcError(5, 'Record not found.'))
   }
 
   findFirst(query: Row = {}): Observable<Row> {

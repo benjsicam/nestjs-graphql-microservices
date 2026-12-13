@@ -41,8 +41,10 @@ message FindCommentsBatchPayload {
 }
 
 service CommentsService {
+  // A lookup by ids only (where {"id":{"in":[...]}}) reads through the service's cache.
   rpc findMany (commons.Query) returns (FindCommentsPayload) {}
   rpc findManyBatch (commons.BatchQuery) returns (FindCommentsBatchPayload) {}
+  // From the service's cache when it holds the comment.
   rpc findUnique (commons.Id) returns (Comment) {}
   rpc findFirst (commons.Query) returns (Comment) {}
   rpc count (commons.Query) returns (commons.Count) {}

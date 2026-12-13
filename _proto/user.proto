@@ -38,7 +38,9 @@ message FindUsersPayload {
 }
 
 service UsersService {
+  // Without the password hash, unless select asks for it. A lookup by ids only (where {"id":{"in":[...]}}) reads through the cache.
   rpc findMany (commons.Query) returns (FindUsersPayload) {}
+  // From the service's cache when it holds the user. Without the password hash: findFirst returns it.
   rpc findUnique (commons.Id) returns (User) {}
   rpc findFirst (commons.Query) returns (User) {}
   rpc count (commons.Query) returns (commons.Count) {}

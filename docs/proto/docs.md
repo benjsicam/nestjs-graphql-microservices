@@ -160,8 +160,8 @@
 
 | Method Name | Request Type | Response Type | Description |
 | ----------- | ------------ | ------------- | ------------|
-| findMany | [.commons.Query](#commons-Query) | [FindCommentsPayload](#comment-FindCommentsPayload) |  |
-| findUnique | [.commons.Id](#commons-Id) | [Comment](#comment-Comment) |  |
+| findMany | [.commons.Query](#commons-Query) | [FindCommentsPayload](#comment-FindCommentsPayload) | A lookup by ids only (where {&#34;id&#34;:{&#34;in&#34;:[...]}}) reads through the service&#39;s cache. |
+| findUnique | [.commons.Id](#commons-Id) | [Comment](#comment-Comment) | From the service&#39;s cache when it holds the comment. |
 | findFirst | [.commons.Query](#commons-Query) | [Comment](#comment-Comment) |  |
 | count | [.commons.Query](#commons-Query) | [.commons.Count](#commons-Count) |  |
 | create | [CreateCommentInput](#comment-CreateCommentInput) | [Comment](#comment-Comment) |  |
@@ -493,8 +493,8 @@ Prisma query arguments.
 
 | Method Name | Request Type | Response Type | Description |
 | ----------- | ------------ | ------------- | ------------|
-| findMany | [.commons.Query](#commons-Query) | [FindPostsPayload](#post-FindPostsPayload) |  |
-| findUnique | [.commons.Id](#commons-Id) | [Post](#post-Post) |  |
+| findMany | [.commons.Query](#commons-Query) | [FindPostsPayload](#post-FindPostsPayload) | A lookup by ids only (where {&#34;id&#34;:{&#34;in&#34;:[...]}}) reads through the service&#39;s cache. |
+| findUnique | [.commons.Id](#commons-Id) | [Post](#post-Post) | From the service&#39;s cache when it holds the post. |
 | findFirst | [.commons.Query](#commons-Query) | [Post](#post-Post) |  |
 | count | [.commons.Query](#commons-Query) | [.commons.Count](#commons-Count) |  |
 | create | [CreatePostInput](#post-CreatePostInput) | [Post](#post-Post) |  |
@@ -613,8 +613,8 @@ Prisma query arguments.
 
 | Method Name | Request Type | Response Type | Description |
 | ----------- | ------------ | ------------- | ------------|
-| findMany | [.commons.Query](#commons-Query) | [FindUsersPayload](#user-FindUsersPayload) |  |
-| findUnique | [.commons.Id](#commons-Id) | [User](#user-User) |  |
+| findMany | [.commons.Query](#commons-Query) | [FindUsersPayload](#user-FindUsersPayload) | Without the password hash, unless select asks for it. A lookup by ids only (where {&#34;id&#34;:{&#34;in&#34;:[...]}}) reads through the cache. |
+| findUnique | [.commons.Id](#commons-Id) | [User](#user-User) | From the service&#39;s cache when it holds the user. Without the password hash: findFirst returns it. |
 | findFirst | [.commons.Query](#commons-Query) | [User](#user-User) |  |
 | count | [.commons.Query](#commons-Query) | [.commons.Count](#commons-Count) |  |
 | create | [CreateUserInput](#user-CreateUserInput) | [User](#user-User) |  |

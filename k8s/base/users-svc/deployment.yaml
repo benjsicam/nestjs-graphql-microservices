@@ -55,8 +55,9 @@ spec:
                 name: users-svc
             - secretRef:
                 name: database
+            # The read cache, a Redis of its own (not the gateway's `cache`)
             - secretRef:
-                name: cache
+                name: entity-cache
           env:
             # Size the V8 heap from the container's memory limit, so it follows the
             # VerticalPodAutoscaler instead of overshooting the limit and getting OOM-killed.

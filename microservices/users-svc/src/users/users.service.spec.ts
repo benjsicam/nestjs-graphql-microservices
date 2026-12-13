@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 
 import { faker } from '@faker-js/faker'
+import { omit } from 'lodash'
 import { RpcException } from '@nestjs/microservices'
 
 import { PrismaService } from '../prisma/prisma.service'
+import { EntityCache } from '../cache/entity-cache'
 import { encodeCursor } from '../commons/cursor-pagination'
 import { UsersService } from './users.service'
 
@@ -21,6 +23,7 @@ const makeRecord = (overrides: Record<string, any> = {}) => ({
 
 describe('UsersService', () => {
   let delegate: Record<string, Mock>
+  let cache: { read: Mock; readMany: Mock; write: Mock }
   let service: UsersService
 
   beforeEach(() => {
@@ -34,7 +37,14 @@ describe('UsersService', () => {
       deleteMany: vi.fn()
     }
 
-    service = new UsersService({ user: delegate } as unknown as PrismaService)
+    // Passes every read and write through (EntityCache has its own tests)
+    cache = {
+      read: vi.fn((entity: string, id: string, load: () => Promise<unknown>) => load()),
+      readMany: vi.fn((entity: string, ids: string[], load: (ids: string[]) => Promise<unknown>) => load(ids)),
+      write: vi.fn((entity: string, ids: string[], write: () => Promise<unknown>) => write())
+    }
+
+    service = new UsersService({ user: delegate } as unknown as PrismaService, cache as unknown as EntityCache)
   })
 
   describe('findMany', () => {
@@ -54,20 +64,34 @@ describe('UsersService', () => {
       expect(result.pageInfo.hasNextPage).toBe(false)
     })
 
-    it('works without a query', async () => {
+    it('works without a query, and leaves out the password hash', async () => {
       delegate.findMany.mockResolvedValue([])
 
       await expect(service.findMany()).resolves.toEqual(expect.objectContaining({ edges: [] }))
+      expect(delegate.findMany).toHaveBeenCalledWith(expect.objectContaining({ omit: { password: true } }))
+    })
+
+    it('reads a lookup by ids through the cache, without the password hash', async () => {
+      const [first, second] = [makeRecord({ id: '0193b7a8-0000-7000-8000-00000000000a' }), makeRecord({ id: '0193b7a8-0000-7000-8000-00000000000b' })].map((record) => omit(record, 'password'))
+      delegate.findMany.mockResolvedValue([second, first])
+
+      const result = await service.findMany({ where: { id: { in: [second.id, first.id] } }, take: 2 })
+
+      expect(cache.readMany).toHaveBeenCalledWith('user', [second.id, first.id], expect.any(Function))
+      expect(delegate.findMany).toHaveBeenCalledWith({ where: { id: { in: [second.id, first.id] } }, omit: { password: true } })
+      expect(result.edges.map(({ node }) => node.id)).toEqual([first.id, second.id])
+      expect(result.edges[0].node.createdAt).toBe('2026-01-01T00:00:00.000Z')
     })
   })
 
   describe('findUnique', () => {
-    it('finds the record by id', async () => {
-      const record = makeRecord()
+    it('finds the record by id, through the cache, without the password hash', async () => {
+      const record = omit(makeRecord(), 'password')
       delegate.findUnique.mockResolvedValue(record)
 
       await expect(service.findUnique(record.id)).resolves.toEqual(expect.objectContaining({ id: record.id, createdAt: '2026-01-01T00:00:00.000Z' }))
-      expect(delegate.findUnique).toHaveBeenCalledWith({ where: { id: record.id } })
+      expect(delegate.findUnique).toHaveBeenCalledWith({ where: { id: record.id }, omit: { password: true } })
+      expect(cache.read).toHaveBeenCalledWith('user', record.id, expect.any(Function))
     })
 
     it('returns null when missing', async () => {
@@ -129,6 +153,7 @@ describe('UsersService', () => {
 
       await expect(service.update(record.id, { name: record.name, createdAt: 'ignored' })).resolves.toEqual(expect.objectContaining({ version: 1 }))
       expect(delegate.update).toHaveBeenCalledWith({ where: { id: record.id }, data: { name: record.name, version: { increment: 1 } } })
+      expect(cache.write).toHaveBeenCalledWith('user', [record.id], expect.any(Function))
     })
 
     it('throws NOT_FOUND when the record does not exist', async () => {
@@ -140,15 +165,26 @@ describe('UsersService', () => {
   })
 
   describe('deleteMany', () => {
-    it('deletes matching records', async () => {
+    it('deletes matching records and uncaches them', async () => {
+      delegate.findMany.mockResolvedValue([{ id: 'a' }, { id: 'b' }])
       delegate.deleteMany.mockResolvedValue({ count: 2 })
 
-      await expect(service.deleteMany({ where: { id: 'a' } })).resolves.toBe(2)
-      expect(delegate.deleteMany).toHaveBeenCalledWith({ where: { id: 'a' } })
+      await expect(service.deleteMany({ where: { age: { gt: 20 } } })).resolves.toBe(2)
+      expect(delegate.findMany).toHaveBeenCalledWith({ where: { age: { gt: 20 } }, select: { id: true } })
+      expect(delegate.deleteMany).toHaveBeenCalledWith({ where: { AND: [{ age: { gt: 20 } }, { id: { in: ['a', 'b'] } }] } })
+      expect(cache.write).toHaveBeenCalledWith('user', ['a', 'b'], expect.any(Function))
+    })
+
+    it('deletes nothing when nothing matches', async () => {
+      delegate.findMany.mockResolvedValue([])
+
+      await expect(service.deleteMany({ where: { id: 'a' } })).resolves.toBe(0)
+      expect(delegate.deleteMany).not.toHaveBeenCalled()
     })
 
     it('refuses to delete everything', async () => {
       await expect(service.deleteMany({})).rejects.toThrow('A where argument is required.')
+      expect(delegate.findMany).not.toHaveBeenCalled()
       expect(delegate.deleteMany).not.toHaveBeenCalled()
     })
   })

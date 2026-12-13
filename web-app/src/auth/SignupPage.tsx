@@ -11,6 +11,7 @@ import { FormPage } from '../ui/FormPage'
 import { useForm } from '../ui/use-form'
 import { PASSWORD_MIN_LENGTH } from './auth.constants'
 import { SIGNUP } from './auth.operations'
+import type { LoginLocationState } from './LoginPage'
 import { useLogin, useSession } from './session'
 
 export const SignupPage = () => {
@@ -19,18 +20,27 @@ export const SignupPage = () => {
   const login = useLogin()
   const { values, field } = useForm({ name: '', email: '', password: '', age: '' })
 
-  // Signing up creates the account; logging in with the same credentials starts the session
+  // Signing up creates the account; logging in with the same credentials starts the session. Should that fail, the
+  // account still exists, so the user goes on to log in rather than sign up again (their email would be taken).
   const signup = useMutation({
-    mutationFn: async () => {
+    mutationFn: () => {
       const { name, email, password, age } = values
 
-      await request(SIGNUP, { data: { name, email, password, age: age ? Number(age) : null } })
-      await login.mutateAsync({ email, password })
+      return request(SIGNUP, { data: { name, email, password, age: age ? Number(age) : null } })
     },
-    onSuccess: () => navigate(ROUTES.HOME, { replace: true })
+    onSuccess: () =>
+      login.mutate(
+        { email: values.email, password: values.password },
+        {
+          onSuccess: () => navigate(ROUTES.HOME, { replace: true }),
+          onError: () => navigate(ROUTES.LOGIN, { replace: true, state: { signedUp: true } satisfies LoginLocationState })
+        }
+      )
   })
 
-  if (viewer && !signup.isPending && !signup.isSuccess) return <Navigate to={ROUTES.HOME} replace />
+  const busy = signup.isPending || login.isPending
+
+  if (viewer && !busy && !login.isSuccess) return <Navigate to={ROUTES.HOME} replace />
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
@@ -53,7 +63,7 @@ export const SignupPage = () => {
         <Field label="Password" type="password" autoComplete="new-password" minLength={PASSWORD_MIN_LENGTH} required hint={`At least ${PASSWORD_MIN_LENGTH} characters.`} {...field('password')} />
         <Field label="Age" type="number" inputMode="numeric" min={0} hint="Optional." {...field('age')} />
         <ErrorMessage error={signup.error} />
-        <Button type="submit" busy={signup.isPending} busyLabel="Creating your account…">
+        <Button type="submit" busy={busy} busyLabel="Creating your account…">
           Create account
         </Button>
       </form>

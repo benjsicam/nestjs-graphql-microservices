@@ -1,7 +1,8 @@
-import { Link, NavLink, Outlet, useNavigate } from 'react-router'
+import { Link, NavLink, Outlet } from 'react-router'
 
 import { useLogout, useSession } from '../auth/session'
 import { Button } from '../ui/Button'
+import { ErrorMessage } from '../ui/Feedback'
 import { BUTTON_VARIANTS } from '../ui/button.constants'
 import { APP_NAME } from './app.constants'
 import { ROUTES } from './routes.constants'
@@ -9,7 +10,6 @@ import { ROUTES } from './routes.constants'
 const Navigation = () => {
   const { viewer, isPending } = useSession()
   const logout = useLogout()
-  const navigate = useNavigate()
 
   if (isPending) return null
 
@@ -23,9 +23,10 @@ const Navigation = () => {
           <NavLink to={ROUTES.NEW_POST}>Write</NavLink>
           <NavLink to={ROUTES.MY_POSTS}>Your posts</NavLink>
           <NavLink to={ROUTES.ACCOUNT}>{viewer.name}</NavLink>
-          <Button variant={BUTTON_VARIANTS.QUIET} busy={logout.isPending} busyLabel="Logging out…" onClick={() => logout.mutate(undefined, { onSettled: () => navigate(ROUTES.HOME) })}>
+          <Button variant={BUTTON_VARIANTS.QUIET} busy={logout.isPending} busyLabel="Logging out…" onClick={() => logout.mutate()}>
             Log out
           </Button>
+          <ErrorMessage error={logout.error} />
         </>
       ) : (
         <>

@@ -118,4 +118,16 @@ describe('account', () => {
     expect(callsOf('DeleteAccount')).toHaveLength(1)
     expect(callsOf('Logout')).toHaveLength(1)
   })
+
+  it('ends the session after deleting the account even when clearing the cookies fails', async () => {
+    mockGraphQL({ ...signedIn, DeleteAccount: () => ok({ deleteAccount: { count: 1 } }), Logout: () => failure(ERROR_CODES.TOO_MANY_REQUESTS), Feed: () => ok({ posts: connection([]) }) })
+    const { user, router } = renderApp('/account')
+
+    await screen.findByRole('heading', { name: 'Your account' })
+    await user.click(section('Delete account').getByRole('button', { name: 'Delete account' }))
+    await user.click(section('Delete account').getByRole('button', { name: 'Delete my account' }))
+
+    await screen.findByRole('link', { name: 'Log in' })
+    expect(router.state.location.pathname).toBe('/')
+  })
 })

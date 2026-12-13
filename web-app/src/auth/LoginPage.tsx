@@ -11,10 +11,17 @@ import { useForm } from '../ui/use-form'
 import type { FromLocationState } from './RequireAuth'
 import { useLogin, useSession } from './session'
 
+/** What a page that sends the user to log in tells the login page. */
+export interface LoginLocationState extends FromLocationState {
+  /** The account was just created, but logging in with it failed */
+  signedUp?: boolean
+}
+
 export const LoginPage = () => {
   const { viewer } = useSession()
   const navigate = useNavigate()
-  const from = (useLocation().state as FromLocationState | null)?.from ?? ROUTES.HOME
+  const state = useLocation().state as LoginLocationState | null
+  const from = state?.from ?? ROUTES.HOME
   const login = useLogin()
   const { values, field } = useForm({ email: '', password: '' })
 
@@ -28,6 +35,7 @@ export const LoginPage = () => {
   return (
     <FormPage
       title="Log in"
+      intro={state?.signedUp ? 'Your account is ready. Log in with it to start.' : undefined}
       footer={
         <>
           <p>

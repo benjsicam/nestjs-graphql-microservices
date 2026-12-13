@@ -73,6 +73,19 @@ describe('auth', () => {
     expect(callsOf('Login')).toHaveLength(1)
   })
 
+  it('sends a new user to log in when logging in after signing up fails', async () => {
+    mockGraphQL({ Signup: () => ok({ signup: { user: { id: viewer.id } } }), Login: () => failure(ERROR_CODES.TOO_MANY_REQUESTS, 'Too many attempts. Try again later.') })
+    const { user, router } = renderApp('/signup')
+
+    await user.type(await screen.findByLabelText('Name'), 'Jane Writer')
+    await user.type(screen.getByLabelText('Email'), 'jane@example.com')
+    await user.type(screen.getByLabelText('Password'), 'correct horse battery')
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
+
+    expect(await screen.findByText('Your account is ready. Log in with it to start.')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/login')
+  })
+
   it('signs up without an age, and shows why it could not', async () => {
     const { callsOf } = mockGraphQL({ Signup: () => failure(ERROR_CODES.BAD_USER_INPUT, 'Email taken') })
     const { user } = renderApp('/signup')
@@ -102,6 +115,41 @@ describe('auth', () => {
 
     await screen.findByRole('link', { name: 'Log in' })
     expect(callsOf('Logout')).toHaveLength(1)
+  })
+
+  it('logs out from a private page to the home page', async () => {
+    mockGraphQL({ ...signedIn, ...emptyFeed, Logout: () => ok({ logout: true }), MyPosts: () => ok({ myPosts: connection([]) }) })
+    const { user, router } = renderApp('/my-posts')
+
+    await screen.findByRole('heading', { name: 'Your posts' })
+    await user.click(screen.getByRole('button', { name: 'Log out' }))
+
+    await screen.findByRole('link', { name: 'Log in' })
+    expect(router.state.location.pathname).toBe('/')
+  })
+
+  it('stays signed in when logging out fails', async () => {
+    mockGraphQL({ ...signedIn, ...emptyFeed, Logout: () => failure(ERROR_CODES.TOO_MANY_REQUESTS, 'Too many attempts. Try again later.') })
+    const { user } = renderApp('/')
+
+    await user.click(await screen.findByRole('button', { name: 'Log out' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Too many attempts. Try again later.')
+    expect(screen.getByRole('link', { name: viewer.name })).toBeInTheDocument()
+  })
+
+  it('does not ask to log in again when it cannot tell who is signed in', async () => {
+    let reachable = false
+    mockGraphQL({ Me: () => (reachable ? ok({ me: viewer }) : failure(ERROR_CODES.BAD_REQUEST, 'Bad request')), MyPosts: () => ok({ myPosts: connection([]) }) })
+    const { user, router } = renderApp('/my-posts')
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/my-posts')
+
+    reachable = true
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+
+    expect(await screen.findByRole('heading', { name: 'Your posts' })).toBeInTheDocument()
   })
 
   it('shows a signed-out user as such once their session ends', async () => {

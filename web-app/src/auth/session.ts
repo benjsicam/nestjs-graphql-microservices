@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useNavigate } from 'react-router'
 
+import { ROUTES } from '../app/routes.constants'
 import { request } from '../graphql/client'
 import { isUnauthenticated } from '../graphql/errors'
 import type { ViewerFieldsFragment } from '../graphql/generated/graphql'
@@ -9,6 +11,13 @@ export type Viewer = ViewerFieldsFragment
 
 /** The cache entry of the signed-in user: null when no one is. */
 export const SESSION_QUERY_KEY = ['session'] as const
+
+/**
+ * How long the signed-in user counts as known. After that, the session is checked again when a page asks for it or
+ * the window regains focus, so that one ended elsewhere (a logout on another tab, a password change on another device)
+ * shows without waiting for a request to fail.
+ */
+const SESSION_STALE_TIME_MS = 5 * 60_000
 
 const fetchViewer = async (): Promise<Viewer | null> => {
   try {
@@ -22,9 +31,12 @@ const fetchViewer = async (): Promise<Viewer | null> => {
 
 const isSessionQuery = ({ queryKey }: { queryKey: readonly unknown[] }): boolean => queryKey[0] === SESSION_QUERY_KEY[0]
 
-/** Drops the cached data of the pages no one is looking at, which may have been another user's. */
+/**
+ * Drops every cached result but the session's, which may have been another user's. Removing a query does not refetch
+ * it: a public page still on screen loads its data again, and a private one is replaced by the login page.
+ */
 const forgetOtherQueries = (queryClient: QueryClient): void => {
-  queryClient.removeQueries({ predicate: (query) => !isSessionQuery(query) && !query.isActive() })
+  queryClient.removeQueries({ predicate: (query) => !isSessionQuery(query) })
 }
 
 /** Shows the user as signed out, once they log out or the gateway says their session has ended. */
@@ -33,18 +45,22 @@ export const endSession = (queryClient: QueryClient): void => {
   forgetOtherQueries(queryClient)
 }
 
-/** The signed-in user (null when no one is), and whether that is still being found out. */
-export const useSession = (): { viewer: Viewer | null; isPending: boolean } => {
-  const { data, isPending } = useQuery({ queryKey: SESSION_QUERY_KEY, queryFn: fetchViewer, staleTime: Infinity })
+/**
+ * The signed-in user (null when no one is), whether that is still being found out, and the error that kept it from
+ * being found out (the gateway could not be reached), which is not the same as no one being signed in.
+ */
+export const useSession = () => {
+  const { data, isPending, error, refetch } = useQuery({ queryKey: SESSION_QUERY_KEY, queryFn: fetchViewer, staleTime: SESSION_STALE_TIME_MS })
 
-  return { viewer: data ?? null, isPending }
+  return { viewer: data ?? null, isPending, error: data === undefined ? error : null, retry: () => void refetch() }
 }
 
 /** Updates the signed-in user after a change to their account. */
 export const useSetViewer = (): ((viewer: Viewer) => void) => {
   const queryClient = useQueryClient()
 
-  return (viewer) => queryClient.setQueryData(SESSION_QUERY_KEY, viewer)
+  // Unless the session has ended meanwhile: an update that answers after a logout does not sign the user back in
+  return (viewer) => queryClient.setQueryData<Viewer | null>(SESSION_QUERY_KEY, (current) => (current ? viewer : current))
 }
 
 export const useLogin = () => {
@@ -59,11 +75,19 @@ export const useLogin = () => {
   })
 }
 
+/**
+ * Logs out, then shows the home page signed out: home first, so that a private page being left does not send the user
+ * to log in. Only once the gateway has revoked the session and cleared the cookies: until then the user is signed in.
+ */
 export const useLogout = () => {
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
 
   return useMutation({
     mutationFn: () => request(LOGOUT),
-    onSettled: () => endSession(queryClient)
+    onSuccess: async () => {
+      await navigate(ROUTES.HOME)
+      endSession(queryClient)
+    }
   })
 }

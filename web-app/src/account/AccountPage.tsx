@@ -126,12 +126,14 @@ const DeleteAccount = () => {
   const deleteAccount = useMutation({
     mutationFn: async () => {
       await request(DELETE_ACCOUNT)
-      // The account is gone, but its cookies are still in the browser
-      await request(LOGOUT)
+      // The account is gone, but its cookies are still in the browser. Should clearing them fail, they are no use to
+      // anyone: the gateway refuses the tokens of an account that no longer exists.
+      await request(LOGOUT).catch(() => undefined)
     },
-    onSuccess: () => {
+    // Home first, so that leaving this private page does not send the user to log in
+    onSuccess: async () => {
+      await navigate(ROUTES.HOME, { replace: true })
       endSession(queryClient)
-      navigate(ROUTES.HOME, { replace: true })
     }
   })
 

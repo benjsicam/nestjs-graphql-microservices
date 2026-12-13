@@ -1,0 +1,25 @@
+# Vertical scaling of memory only. CPU stays fixed so the HPA's utilization
+# target (a percentage of the CPU request) keeps a stable meaning.
+apiVersion: autoscaling.k8s.io/v1
+kind: VerticalPodAutoscaler
+metadata:
+  name: api-gateway
+spec:
+  targetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: api-gateway
+  updatePolicy:
+    # Resize running pods in place (memory restarts only the container, see
+    # resizePolicy in deployment.yaml); evict and recreate only when that fails.
+    updateMode: InPlaceOrRecreate
+  resourcePolicy:
+    containerPolicies:
+      - containerName: api-gateway
+        controlledResources:
+          - memory
+        controlledValues: RequestsAndLimits
+        minAllowed:
+          memory: 256Mi
+        maxAllowed:
+          memory: 1Gi

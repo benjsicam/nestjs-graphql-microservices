@@ -1,0 +1,55 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: stg
+
+labels:
+  - pairs:
+      app.kubernetes.io/instance: staging
+    includeSelectors: false
+    includeTemplates: true
+
+resources:
+  - namespace.yaml
+  - ../../base
+
+# CI pins each image to the commit it built, for example:
+#   kustomize edit set image api-gateway=registry.example.com/api-gateway:$CI_COMMIT_SHORT_SHA
+images:
+  - name: api-gateway
+    newName: registry.example.com/nestjs-graphql-microservices/api-gateway
+    newTag: stg
+  - name: users-svc
+    newName: registry.example.com/nestjs-graphql-microservices/users-svc
+    newTag: stg
+  - name: posts-svc
+    newName: registry.example.com/nestjs-graphql-microservices/posts-svc
+    newTag: stg
+  - name: comments-svc
+    newName: registry.example.com/nestjs-graphql-microservices/comments-svc
+    newTag: stg
+  - name: mailer-svc
+    newName: registry.example.com/nestjs-graphql-microservices/mailer-svc
+    newTag: stg
+
+# Copy each secrets/*.env.example to secrets/*.env and fill it in (the .env files are
+# git-ignored). The generated names carry a content hash, so changing a secret rolls
+# the pods that use it. For production, prefer an operator such as External Secrets
+# that syncs from a vault, and drop this block.
+secretGenerator:
+  - name: database
+    envs:
+      - secrets/database.env
+  - name: cache
+    envs:
+      - secrets/cache.env
+  - name: jwt
+    envs:
+      - secrets/jwt.env
+  - name: smtp
+    envs:
+      - secrets/smtp.env
+
+patches:
+  - path: hpa-patch.yaml
+  - path: route-patch.yaml

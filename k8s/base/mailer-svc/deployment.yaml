@@ -1,0 +1,115 @@
+# mailer-svc: Sends mail over SMTP; I/O bound and low volume.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mailer-svc
+spec:
+  # No `replicas`: the HorizontalPodAutoscaler owns the replica count, and a fixed
+  # value here would reset it on every `kubectl apply`.
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 25%
+      maxUnavailable: 0
+  template:
+    spec:
+      serviceAccountName: mailer-svc
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        # `node` user of the node:24-alpine image.
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: mailer-svc
+          matchLabelKeys:
+            - pod-template-hash
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: mailer-svc
+          matchLabelKeys:
+            - pod-template-hash
+      containers:
+        - name: mailer-svc
+          image: mailer-svc
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: grpc
+              containerPort: 50051
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: mailer-svc
+            - secretRef:
+                name: smtp
+          env:
+            # Size the V8 heap from the container's memory limit, so it follows the
+            # VerticalPodAutoscaler instead of overshooting the limit and getting OOM-killed.
+            - name: NODE_OPTIONS
+              value: --max-old-space-size-percentage=75
+          resources:
+            # CPU: request only. HPA scales on CPU utilization of this request, and a
+            # CPU limit would only add throttling latency.
+            # Memory: limit == request; the VPA keeps that ratio when it resizes.
+            requests:
+              cpu: 50m
+              memory: 160Mi
+            limits:
+              memory: 160Mi
+          resizePolicy:
+            - resourceName: cpu
+              restartPolicy: NotRequired
+            # V8 fixes its heap size at startup, so a memory resize needs a restart to take effect.
+            - resourceName: memory
+              restartPolicy: RestartContainer
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          startupProbe:
+            grpc:
+              port: 50051
+              service: liveness
+            periodSeconds: 2
+            # Up to 2 minutes for `prisma migrate deploy` in the entrypoint plus boot.
+            failureThreshold: 60
+          livenessProbe:
+            grpc:
+              port: 50051
+              service: liveness
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            grpc:
+              port: 50051
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 2
+          lifecycle:
+            # Keep serving while endpoints and load balancers drop the pod.
+            preStop:
+              sleep:
+                seconds: 5
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

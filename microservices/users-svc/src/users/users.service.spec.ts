@@ -7,7 +7,7 @@ import { RpcException } from '@nestjs/microservices'
 import { PrismaService } from '../prisma/prisma.service'
 import { EntityCache } from '../cache/entity-cache'
 import { encodeCursor } from '../commons/cursor-pagination'
-import { UsersService } from './users.service'
+import { DELETE_BATCH_SIZE, UsersService } from './users.service'
 
 const makeRecord = (overrides: Record<string, any> = {}) => ({
   id: faker.string.uuid(),
@@ -169,10 +169,20 @@ describe('UsersService', () => {
       delegate.findMany.mockResolvedValue([{ id: 'a' }, { id: 'b' }])
       delegate.deleteMany.mockResolvedValue({ count: 2 })
 
-      await expect(service.deleteMany({ where: { age: { gt: 20 } } })).resolves.toBe(2)
-      expect(delegate.findMany).toHaveBeenCalledWith({ where: { age: { gt: 20 } }, select: { id: true } })
-      expect(delegate.deleteMany).toHaveBeenCalledWith({ where: { AND: [{ age: { gt: 20 } }, { id: { in: ['a', 'b'] } }] } })
+      await expect(service.deleteMany({ where: { age: 30 } })).resolves.toBe(2)
+      expect(delegate.findMany).toHaveBeenCalledWith({ where: { age: 30 }, select: { id: true }, take: DELETE_BATCH_SIZE })
+      expect(delegate.deleteMany).toHaveBeenCalledWith({ where: { AND: [{ age: 30 }, { id: { in: ['a', 'b'] } }] } })
       expect(cache.write).toHaveBeenCalledWith('user', ['a', 'b'], expect.any(Function))
+    })
+
+    it('deletes in batches until one is not full', async () => {
+      const full = Array.from({ length: DELETE_BATCH_SIZE }, (_, index) => ({ id: `id-${index}` }))
+      delegate.findMany.mockResolvedValueOnce(full).mockResolvedValueOnce(full).mockResolvedValueOnce([])
+      delegate.deleteMany.mockResolvedValue({ count: DELETE_BATCH_SIZE })
+
+      await expect(service.deleteMany({ where: { age: 30 } })).resolves.toBe(2 * DELETE_BATCH_SIZE)
+      expect(delegate.findMany).toHaveBeenCalledTimes(3)
+      expect(cache.write).toHaveBeenCalledTimes(2)
     })
 
     it('deletes nothing when nothing matches', async () => {

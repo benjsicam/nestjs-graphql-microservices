@@ -138,6 +138,15 @@ describe('EntityCache', () => {
       await expect(redis.exists(`user:v1:${MISSING}`)).resolves.toBe(0)
     })
 
+    it('reads nothing for no ids', async () => {
+      const mget = vi.spyOn(redis, 'mget')
+      const load = vi.fn()
+
+      await expect(cache.readMany('user', [], load)).resolves.toEqual([])
+      expect(mget).not.toHaveBeenCalled()
+      expect(load).not.toHaveBeenCalled()
+    })
+
     it('does not load when every record is cached', async () => {
       await redis.set(KEY, JSON.stringify({ id: ID }))
       const load = vi.fn()

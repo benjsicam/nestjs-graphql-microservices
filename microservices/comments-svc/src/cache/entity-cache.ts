@@ -74,6 +74,8 @@ export class EntityCache {
    * unless they are being written. Records that do not exist are left out. In no particular order.
    */
   async readMany<T extends { id: string }>(entity: string, ids: string[], load: (ids: string[]) => Promise<T[]>): Promise<T[]> {
+    if (ids.length === 0) return []
+
     const values = await this.get(ids.map((id) => this.key(entity, id)))
 
     if (!values) return load(ids)

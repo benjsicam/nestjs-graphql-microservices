@@ -18,6 +18,9 @@ const WRITABLE_FIELDS = ['name', 'email', 'password', 'age'] as const
 
 const ENTITY = 'user'
 
+/** How many records deleteMany looks up, uncaches and deletes at a time. */
+export const DELETE_BATCH_SIZE = 1000
+
 // The password hash is never cached: findUnique and findMany, which read through the cache, leave it out. Signing in
 // and checking the current password ask for it with findFirst, from the database.
 const OMIT = { password: true } as const
@@ -83,13 +86,21 @@ export class UsersService implements IUsersService {
   }
 
   async deleteMany({ where }: IWhereArgs<Prisma.UserWhereInput>): Promise<number> {
-    // The ids first, to uncache exactly the records that are deleted
-    const ids = (await this.prisma.user.findMany({ where: requireWhere(where), select: { id: true } })).map(({ id }) => id)
+    requireWhere(where)
 
-    if (ids.length === 0) return 0
+    let deleted = 0
 
-    const { count } = await this.cache.write(ENTITY, ids, () => this.prisma.user.deleteMany({ where: { AND: [where, { id: { in: ids } }] } }))
+    // In batches, each looking its ids up first, to uncache exactly the records it deletes; until a batch is not full
+    for (;;) {
+      const ids = (await this.prisma.user.findMany({ where, select: { id: true }, take: DELETE_BATCH_SIZE })).map(({ id }) => id)
 
-    return count
+      if (ids.length === 0) return deleted
+
+      const { count } = await this.cache.write(ENTITY, ids, () => this.prisma.user.deleteMany({ where: { AND: [where, { id: { in: ids } }] } }))
+
+      deleted += count
+
+      if (ids.length < DELETE_BATCH_SIZE) return deleted
+    }
   }
 }

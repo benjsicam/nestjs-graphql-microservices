@@ -18,6 +18,9 @@ const WRITABLE_FIELDS = ['title', 'body', 'published', 'author'] as const
 
 const ENTITY = 'post'
 
+/** How many records deleteMany looks up, uncaches and deletes at a time. */
+export const DELETE_BATCH_SIZE = 1000
+
 const pickWritable = (data: PostDto): Record<string, any> => Object.fromEntries(WRITABLE_FIELDS.filter((field) => data[field] !== undefined).map((field) => [field, data[field]]))
 
 @Injectable()
@@ -78,13 +81,21 @@ export class PostsService implements IPostsService {
   }
 
   async deleteMany({ where }: IWhereArgs<Prisma.PostWhereInput>): Promise<number> {
-    // The ids first, to uncache exactly the records that are deleted
-    const ids = (await this.prisma.post.findMany({ where: requireWhere(where), select: { id: true } })).map(({ id }) => id)
+    requireWhere(where)
 
-    if (ids.length === 0) return 0
+    let deleted = 0
 
-    const { count } = await this.cache.write(ENTITY, ids, () => this.prisma.post.deleteMany({ where: { AND: [where, { id: { in: ids } }] } }))
+    // In batches, each looking its ids up first, to uncache exactly the records it deletes; until a batch is not full
+    for (;;) {
+      const ids = (await this.prisma.post.findMany({ where, select: { id: true }, take: DELETE_BATCH_SIZE })).map(({ id }) => id)
 
-    return count
+      if (ids.length === 0) return deleted
+
+      const { count } = await this.cache.write(ENTITY, ids, () => this.prisma.post.deleteMany({ where: { AND: [where, { id: { in: ids } }] } }))
+
+      deleted += count
+
+      if (ids.length < DELETE_BATCH_SIZE) return deleted
+    }
   }
 }

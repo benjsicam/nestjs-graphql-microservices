@@ -1,8 +1,9 @@
 import { Module } from '@nestjs/common'
 import { ConfigModule, ConfigService } from '@nestjs/config'
 import { GraphQLModule } from '@nestjs/graphql'
-import { MercuriusDriver, MercuriusDriverConfig } from '@nestjs/mercurius'
-import { FastifyReply, FastifyRequest } from 'fastify'
+import { blockFieldSuggestionsPlugin } from '@escape.tech/graphql-armor-block-field-suggestions'
+import { useCSRFPrevention } from '@graphql-yoga/plugin-csrf-prevention'
+import { useDisableIntrospection } from '@graphql-yoga/plugin-disable-introspection'
 
 import { LoggerModule } from 'nestjs-pino'
 
@@ -12,7 +13,11 @@ import { HealthModule } from './health/health.module'
 import { PostsModule } from './posts/posts.module'
 import { UsersModule } from './users/users.module'
 
-import { csrfPrevention } from './graphql/csrf-prevention'
+import { maskError } from './graphql/errors'
+import { GraphiQLController } from './graphql/graphiql.controller'
+import { limitPlugins } from './graphql/limits'
+import { CSRF_HEADER, corsOptions, parseOrigins } from './graphql/security'
+import { YogaWebSocketDriver, YogaWebSocketDriverConfig } from './graphql/yoga.driver'
 
 @Module({
   imports: [
@@ -26,27 +31,46 @@ import { csrfPrevention } from './graphql/csrf-prevention'
       }),
       inject: [ConfigService]
     }),
-    GraphQLModule.forRoot<MercuriusDriverConfig>({
-      driver: MercuriusDriver,
-      path: '/',
-      // Code first: the schema is built in memory from the decorated classes and resolvers.
-      // graphql/schema.spec.ts keeps a printed copy of it under test.
-      autoSchemaFile: true,
-      // graphql-transport-ws (the graphql-ws protocol) on the same path, with resolvers returning the Redis
-      // pub/sub's async iterators
-      subscription: true,
-      // GraphiQL on /graphiql. The sample operations are in graphql/examples.graphql.
-      graphiql: true,
-      // Refuses requests a browser could send cross-site without a CORS preflight, as Apollo Server did
-      additionalRouteOptions: { preHandler: csrfPrevention },
-      // Mercurius passes the Fastify request and reply. Guards read `req`, and the auth resolver sets cookies on `res`.
-      context: (req: FastifyRequest, res: FastifyReply) => ({ req, res })
+    GraphQLModule.forRootAsync<YogaWebSocketDriverConfig>({
+      driver: YogaWebSocketDriver,
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (configService: ConfigService): YogaWebSocketDriverConfig => {
+        const production = configService.get<string>('NODE_ENV') === 'production'
+        const allowedOrigins = parseOrigins(configService.get<string>('CORS_ORIGINS'))
+
+        return {
+          path: '/',
+          // Code first: the schema is built in memory from the decorated classes and resolvers
+          autoSchemaFile: true,
+          // GraphQL requests only: GraphiQL is on /graphiql (GraphiQLController), and there are no file uploads
+          graphiql: false,
+          landingPage: false,
+          multipart: false,
+          // Credentialed CORS for the allowed origins only
+          cors: corsOptions(allowedOrigins),
+          // Origins allowed to open subscriptions
+          allowedOrigins,
+          maskedErrors: { maskError },
+          plugins: [
+            // A request must be JSON or carry the CSRF header, which a cross-site page cannot send without passing CORS
+            useCSRFPrevention({ requestHeaders: [CSRF_HEADER] }),
+            ...limitPlugins(),
+            // In production, the schema is not discoverable: no introspection, no "Did you mean" in errors
+            ...(production ? [useDisableIntrospection(), blockFieldSuggestionsPlugin()] : [])
+          ],
+          // Guards read `req`, and the auth resolver sets cookies on `res`, the Fastify reply.
+          // Over WebSocket, `req` is the handshake request and there is no reply.
+          context: ({ req, reply }) => ({ req, res: reply })
+        }
+      }
     }),
     HealthModule,
     AuthModule,
     UsersModule,
     PostsModule,
     CommentsModule
-  ]
+  ],
+  controllers: [GraphiQLController]
 })
 export class AppModule {}

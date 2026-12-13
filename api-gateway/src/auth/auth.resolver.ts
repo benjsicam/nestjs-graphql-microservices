@@ -1,6 +1,7 @@
 import { Inject, OnModuleInit, UseGuards } from '@nestjs/common'
 import { lastValueFrom } from 'rxjs'
 import { ClientGrpcProxy } from '@nestjs/microservices'
+import { ConfigService } from '@nestjs/config'
 import { Resolver, Args, Mutation, Context } from '@nestjs/graphql'
 import { FastifyReply } from 'fastify'
 
@@ -15,6 +16,7 @@ import { IUsersService } from '../users/users.interface'
 import { User, UserPayload } from '../users/user.model'
 import { SignupUserInput, LoginUserInput } from '../users/user.inputs'
 
+import { userInputError } from '../graphql/errors'
 import { PasswordUtils } from '../utils/password.utils'
 
 @Resolver()
@@ -26,6 +28,8 @@ export class AuthResolver implements OnModuleInit {
     private readonly authService: AuthService,
 
     private readonly passwordUtils: PasswordUtils,
+
+    private readonly configService: ConfigService,
 
     private readonly logger: PinoLogger
   ) {
@@ -46,7 +50,7 @@ export class AuthResolver implements OnModuleInit {
       })
     )
 
-    if (count >= 1) throw new Error('Email taken')
+    if (count >= 1) throw userInputError('Email taken')
 
     const user: User = await lastValueFrom(
       this.usersService.create({
@@ -62,17 +66,17 @@ export class AuthResolver implements OnModuleInit {
   async login(@Context() context: any, @Args('data') data: LoginUserInput): Promise<UserPayload> {
     const { res } = context
 
+    // An unknown email gets the same answer, after the same work, as a wrong password, so that neither the message
+    // nor the response time tells whether an account exists
     const user: any = await lastValueFrom(
       this.usersService.findFirst({
         where: JSON.stringify({ email: data.email })
       })
-    )
+    ).catch(() => undefined)
 
-    if (isEmpty(user)) throw new Error('Unable to login')
+    const isSame: boolean = await this.passwordUtils.compare(data.password, isEmpty(user) ? await this.passwordUtils.dummyHash() : user.password)
 
-    const isSame: boolean = await this.passwordUtils.compare(data.password, user.password)
-
-    if (!isSame) throw new Error('Unable to login')
+    if (isEmpty(user) || !isSame) throw userInputError('Unable to login')
 
     this.setCookie(res, 'access-token', await this.authService.generateAccessToken(user), 1.8e6)
     this.setCookie(res, 'refresh-token', await this.authService.generateRefreshToken(user), 1.728e8)
@@ -102,15 +106,16 @@ export class AuthResolver implements OnModuleInit {
   }
 
   /**
-   * Sets an HTTP-only cookie the way Express's res.cookie() did, so clients see the same Set-Cookie header:
-   * maxAge is given in milliseconds and becomes Max-Age in seconds plus a matching Expires, on Path=/.
-   * @fastify/cookie adds SameSite=Lax unless told not to, and Express sent no SameSite attribute.
+   * Sets an auth cookie: HTTP only, so that scripts cannot read it; SameSite=Strict, so that browsers never send it
+   * with a request from another site; and Secure in production, so that it only travels over HTTPS.
+   * maxAge is in milliseconds.
    */
   private setCookie(res: FastifyReply, name: string, value: string, maxAge: number): void {
     res.setCookie(name, value, {
       httpOnly: true,
       path: '/',
-      sameSite: false,
+      sameSite: 'strict',
+      secure: this.configService.get<string>('NODE_ENV') === 'production',
       maxAge: Math.floor(maxAge / 1000),
       expires: new Date(Date.now() + maxAge)
     })

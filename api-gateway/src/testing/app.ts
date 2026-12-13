@@ -1,0 +1,60 @@
+import { AddressInfo } from 'net'
+
+import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify'
+import { Test } from '@nestjs/testing'
+import { PubSub } from 'graphql-subscriptions'
+
+import { AppModule } from '../app.module'
+import { setupApp } from '../app.setup'
+import { HEALTH_CLIENTS } from '../health/health.controller'
+import { FakeService, fakeClient } from './fake-backend'
+
+export interface TestApp {
+  app: NestFastifyApplication
+  url: string
+  users: FakeService
+  posts: FakeService
+  comments: FakeService
+  health: Record<string, jest.Mock>
+}
+
+/** Starts the whole gateway on a free port, with in-memory fakes of the microservices and the Redis pub/sub. */
+export const startApp = async (env: Record<string, string> = {}): Promise<TestApp> => {
+  Object.assign(process.env, {
+    NODE_ENV: 'test',
+    JWT_ACCESSTOKEN_SECRET: 'access-secret',
+    JWT_REFRESHTOKEN_SECRET: 'refresh-secret',
+    JWT_ISSUER: 'application',
+    JWT_AUDIENCE: 'public',
+    USERS_SVC_URL: 'localhost:1',
+    POSTS_SVC_URL: 'localhost:2',
+    COMMENTS_SVC_URL: 'localhost:3',
+    MAILER_SVC_URL: 'localhost:4',
+    CORS_ORIGINS: '',
+    ...env
+  })
+
+  const users = new FakeService()
+  const posts = new FakeService()
+  const comments = new FakeService()
+  const health = { users: jest.fn(), posts: jest.fn() }
+
+  const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+    .overrideProvider('UsersServiceClient')
+    .useValue(fakeClient(users))
+    .overrideProvider('PostsServiceClient')
+    .useValue(fakeClient(posts))
+    .overrideProvider('CommentsServiceClient')
+    .useValue(fakeClient(comments))
+    .overrideProvider('PubSubService')
+    .useValue(new PubSub())
+    .overrideProvider(HEALTH_CLIENTS)
+    .useValue({ users: fakeClient({ check: health.users }), posts: fakeClient({ check: health.posts }) })
+    .compile()
+
+  const app = await setupApp(moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter(), { logger: false }))
+
+  await app.listen(0, '127.0.0.1')
+
+  return { app, url: `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}/`, users, posts, comments, health }
+}

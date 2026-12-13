@@ -1,16 +1,17 @@
-import { AddressInfo } from 'net'
+import { readFileSync } from 'fs'
+import { join } from 'path'
 
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify'
-import { Test } from '@nestjs/testing'
-import { PubSub } from 'graphql-subscriptions'
+import { GraphQLSchemaHost } from '@nestjs/graphql'
+import { NestFastifyApplication } from '@nestjs/platform-fastify'
+import { Kind, NoUnusedFragmentsRule, parse, print, specifiedRules, validate } from 'graphql'
 import { createClient, Client } from 'graphql-ws'
-import { fastifyCookie } from '@fastify/cookie'
 import WebSocket from 'ws'
 import { of, throwError } from 'rxjs'
 
-import { AppModule } from './app.module'
-import { HEALTH_CLIENTS } from './health/health.controller'
-import { FakeService, fakeClient } from './testing/fake-backend'
+import { LIMITS, limitRules } from './graphql/limits'
+import { CSRF_HEADER } from './graphql/security'
+import { startApp } from './testing/app'
+import { FakeService } from './testing/fake-backend'
 
 describe('API gateway (end to end)', () => {
   let app: NestFastifyApplication
@@ -20,16 +21,18 @@ describe('API gateway (end to end)', () => {
   let comments: FakeService
   let health: Record<string, jest.Mock>
 
+  const ALLOWED_ORIGIN = 'https://app.example.com'
+
   const gql = async (query: string, variables: Record<string, any> = {}, cookie = '') => {
     const response = await fetch(url, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'apollo-require-preflight': 'true', cookie },
+      headers: { 'content-type': 'application/json', cookie },
       body: JSON.stringify({ query, variables })
     })
 
     const body: any = await response.json()
 
-    return { body, cookies: response.headers.getSetCookie() }
+    return { body, cookies: response.headers.getSetCookie(), response }
   }
 
   const cookieHeader = (cookies: string[]) => cookies.map((cookie) => cookie.split(';')[0]).join('; ')
@@ -43,42 +46,7 @@ describe('API gateway (end to end)', () => {
   }
 
   beforeAll(async () => {
-    Object.assign(process.env, {
-      NODE_ENV: 'test',
-      JWT_ACCESSTOKEN_SECRET: 'access-secret',
-      JWT_REFRESHTOKEN_SECRET: 'refresh-secret',
-      JWT_ISSUER: 'application',
-      JWT_AUDIENCE: 'public',
-      USERS_SVC_URL: 'localhost:1',
-      POSTS_SVC_URL: 'localhost:2',
-      COMMENTS_SVC_URL: 'localhost:3',
-      MAILER_SVC_URL: 'localhost:4'
-    })
-
-    users = new FakeService()
-    posts = new FakeService()
-    comments = new FakeService()
-    health = { users: jest.fn(), posts: jest.fn() }
-
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
-      .overrideProvider('UsersServiceClient')
-      .useValue(fakeClient(users))
-      .overrideProvider('PostsServiceClient')
-      .useValue(fakeClient(posts))
-      .overrideProvider('CommentsServiceClient')
-      .useValue(fakeClient(comments))
-      .overrideProvider('PubSubService')
-      .useValue(new PubSub())
-      .overrideProvider(HEALTH_CLIENTS)
-      .useValue({ users: fakeClient({ check: health.users }), posts: fakeClient({ check: health.posts }) })
-      .compile()
-
-    app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter(), { logger: false })
-    app.enableCors({ origin: '*', methods: 'GET,HEAD,PUT,PATCH,POST,DELETE', credentials: true })
-    await app.register(fastifyCookie)
-    await app.listen(0, '127.0.0.1')
-
-    url = `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}/`
+    ;({ app, url, users, posts, comments, health } = await startApp({ CORS_ORIGINS: `${ALLOWED_ORIGIN}, https://admin.example.com/` }))
   })
 
   afterAll(async () => {
@@ -123,18 +91,161 @@ describe('API gateway (end to end)', () => {
   describe('CSRF prevention', () => {
     it.each([
       ['a form POST', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'query=mutation%20%7B%20logout%20%7D' }],
-      ['a GET without a preflight header', { method: 'GET' }]
+      [
+        'a multipart POST',
+        { method: 'POST', headers: { 'content-type': 'multipart/form-data; boundary=x' }, body: '--x\r\nContent-Disposition: form-data; name="query"\r\n\r\nmutation { logout }\r\n--x--' }
+      ],
+      ['a text/plain POST', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify({ query: 'mutation { logout }' }) }],
+      ['a POST without a content type', { method: 'POST', body: new Blob([JSON.stringify({ query: 'mutation { logout }' })]) }],
+      ['a GET without the CSRF header', { method: 'GET' }]
     ])('refuses %s', async (_, init: RequestInit) => {
       const response = await fetch(init.method === 'GET' ? `${url}?query=%7B%20postCount%20%7D` : url, init)
 
-      expect(response.status).toBe(400)
+      expect(response.status).toBe(403)
       expect(response.headers.getSetCookie()).toEqual([])
+      await expect(response.json()).resolves.toEqual({ errors: [{ message: 'Required CSRF header(s) not present' }] })
     })
 
-    it('answers a GET that carries a preflight header', async () => {
-      const response = await fetch(`${url}?query=%7B%20postCount%20%7D`, { headers: { 'apollo-require-preflight': 'true' } })
+    it('answers a GET that carries the CSRF header', async () => {
+      const response = await fetch(`${url}?query=%7B%20postCount%20%7D`, { headers: { [CSRF_HEADER]: '1' } })
 
       await expect(response.json()).resolves.toEqual({ data: { postCount: 0 } })
+    })
+
+    it('does not run mutations from a GET', async () => {
+      const response = await fetch(`${url}?query=mutation%20%7B%20logout%20%7D`, { headers: { [CSRF_HEADER]: '1' } })
+
+      expect(response.status).toBe(405)
+    })
+  })
+
+  describe('CORS', () => {
+    const post = (origin: string) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', origin }, body: JSON.stringify({ query: '{ postCount }' }) })
+
+    it('shares responses, with credentials, with an allowed origin', async () => {
+      const response = await post(ALLOWED_ORIGIN)
+
+      expect(response.headers.get('access-control-allow-origin')).toBe(ALLOWED_ORIGIN)
+      expect(response.headers.get('access-control-allow-credentials')).toBe('true')
+      expect(response.headers.get('vary')).toContain('Origin')
+    })
+
+    it('answers the preflight of an allowed origin', async () => {
+      const response = await fetch(url, {
+        method: 'OPTIONS',
+        headers: { origin: 'https://admin.example.com', 'access-control-request-method': 'POST', 'access-control-request-headers': 'content-type' }
+      })
+
+      expect(response.status).toBe(204)
+      expect(response.headers.get('access-control-allow-origin')).toBe('https://admin.example.com')
+      expect(response.headers.get('access-control-allow-methods')).toBe('GET, POST')
+      expect(response.headers.get('access-control-allow-headers')).toBe(`content-type, ${CSRF_HEADER}`)
+    })
+
+    it.each(['https://evil.example', 'null'])('shares nothing with %s', async (origin) => {
+      const response = await post(origin)
+
+      expect(response.headers.get('access-control-allow-origin')).toBeNull()
+      expect(response.headers.get('access-control-allow-credentials')).toBeNull()
+
+      const preflight = await fetch(url, { method: 'OPTIONS', headers: { origin, 'access-control-request-method': 'POST' } })
+
+      expect(preflight.headers.get('access-control-allow-origin')).toBeNull()
+    })
+
+    it('leaves the other endpoints same-origin only', async () => {
+      const response = await fetch(`${url}healthz`, { headers: { origin: ALLOWED_ORIGIN } })
+
+      expect(response.headers.get('access-control-allow-origin')).toBeNull()
+    })
+  })
+
+  describe('hardening', () => {
+    it('sends security headers', async () => {
+      const { response } = await gql('{ postCount }')
+
+      expect(response.headers.get('x-content-type-options')).toBe('nosniff')
+      expect(response.headers.get('x-frame-options')).toBe('SAMEORIGIN')
+      expect(response.headers.get('strict-transport-security')).toContain('max-age=')
+    })
+
+    it('refuses a body over 1 MiB', async () => {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ query: '{ postCount }', variables: { padding: 'x'.repeat(1024 * 1024) } })
+      })
+
+      expect(response.status).toBe(413)
+    })
+
+    it.each([
+      ['depth', `{ me { ${'posts { edges { node { author { '.repeat(3)}id${' } } } }'.repeat(3)} } }`, `Query depth limit of ${LIMITS.depth} exceeded`],
+      ['aliases', `{ ${Array.from({ length: LIMITS.aliases + 1 }, (_, i) => `a${i}: postCount`).join(' ')} }`, `Aliases limit of ${LIMITS.aliases} exceeded`],
+      ['directives', `{ postCount ${'@include(if: true) '.repeat(LIMITS.directives + 1)}}`, `Directives limit of ${LIMITS.directives} exceeded`],
+      ['tokens', `{ ${'postCount '.repeat(LIMITS.tokens)}}`, `Token limit of ${LIMITS.tokens} exceeded`]
+    ])('refuses an operation over the %s limit', async (_, query, message) => {
+      const { body } = await gql(query)
+
+      expect(body.data).toBeUndefined()
+      expect(body.errors[0].message).toContain(message)
+    })
+
+    it('refuses a page over 100 records', async () => {
+      const { body } = await gql('{ posts(first: 1000) { edges { node { id } } } }')
+
+      expect(body.errors).toEqual([expect.objectContaining({ message: 'first and last must be between 1 and 100.', extensions: { code: 'BAD_USER_INPUT' } })])
+    })
+
+    it('accepts every sample operation offered in GraphiQL', () => {
+      const schema = app.get(GraphQLSchemaHost).schema
+      const examples = parse(readFileSync(join(__dirname, 'graphql', 'examples.graphql'), 'utf8'))
+      const fragments = examples.definitions.filter(({ kind }) => kind === Kind.FRAGMENT_DEFINITION)
+
+      // Each operation is sent on its own, with the fragments it uses
+      for (const operation of examples.definitions.filter(({ kind }) => kind === Kind.OPERATION_DEFINITION)) {
+        const document = parse(print({ kind: Kind.DOCUMENT, definitions: [operation, ...fragments] }), { maxTokens: LIMITS.tokens })
+
+        expect(validate(schema, document, [...specifiedRules.filter((rule) => rule !== NoUnusedFragmentsRule), ...limitRules()])).toEqual([])
+      }
+    })
+
+    it('masks unexpected errors', async () => {
+      const { cookie } = await signupAndLogin()
+
+      const count = jest.spyOn(users, 'count').mockReturnValue(throwError(() => new Error('connect ECONNREFUSED 10.0.0.12:5432')))
+
+      try {
+        const { body } = await gql('{ userCount }', {}, cookie)
+
+        expect(body.errors).toEqual([{ message: 'Unexpected error.', locations: [{ line: 1, column: 3 }], path: ['userCount'], extensions: { code: 'INTERNAL_SERVER_ERROR' } }])
+      } finally {
+        count.mockRestore()
+      }
+    })
+
+    it('shows the client errors of the microservices', async () => {
+      const { cookie } = await signupAndLogin()
+
+      const missing = await gql('{ post(id: "missing") { id } }', {}, cookie)
+
+      expect(missing.body.errors).toEqual([{ message: 'Record not found.', locations: [{ line: 1, column: 3 }], path: ['post'], extensions: { code: 'NOT_FOUND' } }])
+    })
+  })
+
+  describe('GraphiQL', () => {
+    it('is served on /graphiql, with subscriptions over WebSocket', async () => {
+      const response = await fetch(`${url}graphiql`)
+
+      expect(response.status).toBe(200)
+      expect(response.headers.get('content-type')).toBe('text/html; charset=utf-8')
+      await expect(response.text()).resolves.toContain('"subscriptionsProtocol":"WS"')
+    })
+
+    it('leaves the API path to GraphQL requests', async () => {
+      const response = await fetch(url, { headers: { accept: 'text/html' } })
+
+      expect(response.status).not.toBe(200)
     })
   })
 
@@ -143,9 +254,9 @@ describe('API gateway (end to end)', () => {
       const { user, cookie, cookies } = await signupAndLogin()
 
       expect(cookies.map((value) => value.split('=')[0])).toEqual(['access-token', 'refresh-token'])
-      // Same Set-Cookie attributes, in the same order, as Express's res.cookie() produced
-      expect(cookies[0]).toMatch(/^access-token=[\w.-]+; Max-Age=1800; Path=\/; Expires=[^;]+ GMT; HttpOnly$/)
-      expect(cookies[1]).toMatch(/^refresh-token=[\w.-]+; Max-Age=172800; Path=\/; Expires=[^;]+ GMT; HttpOnly$/)
+      // Not readable by scripts, never sent cross-site, and (see the production tests) HTTPS only in production
+      expect(cookies[0]).toMatch(/^access-token=[\w.-]+; Max-Age=1800; Path=\/; Expires=[^;]+ GMT; HttpOnly; SameSite=Strict$/)
+      expect(cookies[1]).toMatch(/^refresh-token=[\w.-]+; Max-Age=172800; Path=\/; Expires=[^;]+ GMT; HttpOnly; SameSite=Strict$/)
       expect(users.rows[0].password).not.toBe('correct horse battery')
 
       const me = await gql('{ me { id name email age createdAt } }', {}, cookie)
@@ -154,8 +265,8 @@ describe('API gateway (end to end)', () => {
       const logout = await gql('mutation { logout }', {}, cookie)
       expect(logout.body.data.logout).toBe(true)
       expect(logout.cookies).toEqual([
-        expect.stringMatching(/^access-token=; Max-Age=0; Path=\/; Expires=[^;]+ GMT; HttpOnly$/),
-        expect.stringMatching(/^refresh-token=; Max-Age=0; Path=\/; Expires=[^;]+ GMT; HttpOnly$/)
+        expect.stringMatching(/^access-token=; Max-Age=0; Path=\/; Expires=[^;]+ GMT; HttpOnly; SameSite=Strict$/),
+        expect.stringMatching(/^refresh-token=; Max-Age=0; Path=\/; Expires=[^;]+ GMT; HttpOnly; SameSite=Strict$/)
       ])
     })
 
@@ -177,24 +288,34 @@ describe('API gateway (end to end)', () => {
     })
 
     it.each([
-      ['unknown email', 'nobody@example.com', 'whatever password'],
-      ['wrong password', 'jane@example.com', 'wrong password']
-    ])('rejects a login with an %s', async (_, email, password) => {
+      ['an unknown email', 'nobody@example.com', 'whatever password'],
+      ['a wrong password', 'jane@example.com', 'wrong password']
+    ])('rejects a login with %s, without telling which', async (_, email, password) => {
       await signupAndLogin()
 
-      users.findFirst = jest.fn().mockImplementation((query) => (JSON.parse(query.where).email === 'jane@example.com' ? of(users.rows[0]) : of({})))
+      const { body, cookies } = await gql('mutation($data: LoginUserInput!) { login(data: $data) { user { id } } }', { data: { email, password } })
 
-      const { body } = await gql('mutation($data: LoginUserInput!) { login(data: $data) { user { id } } }', { data: { email, password } })
+      expect(body.errors).toEqual([expect.objectContaining({ message: 'Unable to login', extensions: { code: 'BAD_USER_INPUT' } })])
+      expect(cookies).toEqual([])
+    })
 
-      expect(body.errors[0].message).toBe('Unable to login')
+    it('refuses the tokens of a deleted account', async () => {
+      const { cookie } = await signupAndLogin()
 
-      users.findFirst = FakeService.prototype.findFirst.bind(users)
+      await gql('mutation { deleteAccount { count } }', {}, cookie)
+
+      for (const query of ['{ me { id } }', 'mutation { refreshToken { user { id } } }']) {
+        const { body, cookies } = await gql(query, {}, cookie)
+
+        expect(body.errors[0]).toEqual(expect.objectContaining({ message: 'Unauthorized', extensions: { code: 'UNAUTHENTICATED' } }))
+        expect(cookies).toEqual([])
+      }
     })
 
     it('rejects anonymous calls to protected fields', async () => {
       const { body } = await gql('{ me { id } }')
 
-      expect(body.errors[0].message).toBe('Unauthorized')
+      expect(body.errors[0]).toEqual(expect.objectContaining({ message: 'Unauthorized', extensions: { code: 'UNAUTHENTICATED' } }))
     })
   })
 
@@ -404,6 +525,41 @@ describe('API gateway (end to end)', () => {
       await gql('mutation($data: CreateCommentInput!) { createComment(data: $data) { comment { id } } }', { data: { text: 'Here', post: postId } }, cookie)
 
       await expect(commentAdded).resolves.toEqual({ data: { commentAdded: { text: 'Here' } } })
+    })
+
+    it('answers queries over the socket too', async () => {
+      client = createClient({ url: url.replace('http', 'ws'), webSocketImpl: WebSocket })
+
+      await expect(next('{ postCount }')).resolves.toEqual({ data: { postCount: 0 } })
+    })
+
+    // A browser sends the page's origin, and its cookies, with the handshake
+    const fromOrigin = (origin: string) =>
+      class extends WebSocket {
+        constructor(address: string, protocols?: string | string[]) {
+          super(address, protocols, { origin })
+        }
+      }
+
+    it.each([ALLOWED_ORIGIN, 'own'])('accepts a socket from a page on %s', async (origin) => {
+      client = createClient({ url: url.replace('http', 'ws'), webSocketImpl: fromOrigin(origin === 'own' ? url.replace(/\/$/, '') : origin) })
+
+      await expect(next('{ postCount }')).resolves.toEqual({ data: { postCount: 0 } })
+    })
+
+    it('refuses a socket from a page on another origin', async () => {
+      const closed = new Promise<number>((resolve) => {
+        client = createClient({ url: url.replace('http', 'ws'), webSocketImpl: fromOrigin('https://evil.example'), retryAttempts: 0, on: { closed: (event: any) => resolve(event.code) } })
+      })
+
+      await expect(next('{ postCount }')).rejects.toBeDefined()
+      await expect(closed).resolves.toBe(1006)
+    })
+
+    it('refuses an invalid subscription', async () => {
+      client = createClient({ url: url.replace('http', 'ws'), webSocketImpl: WebSocket })
+
+      await expect(next('subscription { nope }')).rejects.toEqual([expect.objectContaining({ message: 'Cannot query field "nope" on type "Subscription".' })])
     })
   })
 })

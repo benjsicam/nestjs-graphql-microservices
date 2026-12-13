@@ -43,7 +43,8 @@ export class PostsMutationResolver implements OnModuleInit {
       })
     )
 
-    this.pubSubService.publish(POST_ADDED, post)
+    // postAdded is open to everyone, so a draft must never reach it
+    if (post.published) await this.pubSubService.publish(POST_ADDED, post)
 
     return { post }
   }

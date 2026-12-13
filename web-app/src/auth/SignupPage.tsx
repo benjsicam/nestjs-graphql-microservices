@@ -23,14 +23,11 @@ export const SignupPage = () => {
   // Signing up creates the account; logging in with the same credentials starts the session. Should that fail, the
   // account still exists, so the user goes on to log in rather than sign up again (their email would be taken).
   const signup = useMutation({
-    mutationFn: () => {
-      const { name, email, password, age } = values
-
-      return request(SIGNUP, { data: { name, email, password, age: age ? Number(age) : null } })
-    },
-    onSuccess: () =>
+    mutationFn: ({ name, email, password, age }: typeof values) => request(SIGNUP, { data: { name, email, password, age: age ? Number(age) : null } }),
+    // The credentials the account was created with, whatever the form holds by now
+    onSuccess: (_data, { email, password }) =>
       login.mutate(
-        { email: values.email, password: values.password },
+        { email, password },
         {
           onSuccess: () => navigate(ROUTES.HOME, { replace: true }),
           onError: () => navigate(ROUTES.LOGIN, { replace: true, state: { signedUp: true } satisfies LoginLocationState })
@@ -44,7 +41,7 @@ export const SignupPage = () => {
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    signup.mutate()
+    signup.mutate(values)
   }
 
   return (

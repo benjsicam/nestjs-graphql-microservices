@@ -27,7 +27,7 @@ export const RequireAuth = () => {
     )
   }
 
-  if (!viewer) return <Navigate to={ROUTES.LOGIN} replace state={{ from: `${location.pathname}${location.search}` } satisfies FromLocationState} />
+  if (!viewer) return <Navigate to={ROUTES.LOGIN} replace state={{ from: `${location.pathname}${location.search}${location.hash}` } satisfies FromLocationState} />
 
   return <Outlet />
 }

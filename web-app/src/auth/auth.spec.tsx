@@ -26,6 +26,18 @@ describe('auth', () => {
       expect(screen.getByRole('link', { name: viewer.name })).toBeInTheDocument()
     })
 
+    it('goes back to the part of the page that asked for it', async () => {
+      mockGraphQL({ Login: () => ok({ login: { user: viewer } }), MyPosts: () => ok({ myPosts: connection([]) }) })
+      const { user, router } = renderApp('/my-posts?q=draft#latest')
+
+      await user.type(await screen.findByLabelText('Email'), 'jane@example.com')
+      await user.type(screen.getByLabelText('Password'), 'correct horse battery')
+      await user.click(screen.getByRole('button', { name: 'Log in' }))
+
+      await screen.findByRole('heading', { name: 'Your posts' })
+      expect(router.state.location).toMatchObject({ pathname: '/my-posts', search: '?q=draft', hash: '#latest' })
+    })
+
     it('says when the credentials do not match', async () => {
       mockGraphQL({ Login: () => failure(ERROR_CODES.BAD_USER_INPUT, 'Unable to login') })
       const { user } = renderApp('/login')
@@ -71,6 +83,24 @@ describe('auth', () => {
     expect(router.state.location.pathname).toBe('/')
     expect(callsOf('Signup')).toEqual([{ data: { name: 'Jane Writer', email: 'jane@example.com', password: 'correct horse battery', age: 30 } }])
     expect(callsOf('Login')).toHaveLength(1)
+  })
+
+  it('logs in with the credentials the account was created with, even if the form changed meanwhile', async () => {
+    let answerSignup = () => {}
+    const signedUp = new Promise<void>((resolve) => (answerSignup = resolve))
+    const { callsOf } = mockGraphQL({ ...emptyFeed, Signup: async () => (await signedUp, ok({ signup: { user: { id: viewer.id } } })), Login: () => ok({ login: { user: viewer } }) })
+    const { user } = renderApp('/signup')
+
+    await user.type(await screen.findByLabelText('Name'), 'Jane Writer')
+    await user.type(screen.getByLabelText('Email'), 'jane@example.com')
+    await user.type(screen.getByLabelText('Password'), 'correct horse battery')
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
+    await waitFor(() => expect(callsOf('Signup')).toHaveLength(1))
+    await user.type(screen.getByLabelText('Email'), '.uk')
+    answerSignup()
+
+    await screen.findByRole('link', { name: viewer.name })
+    expect(callsOf('Login')).toEqual([{ data: { email: 'jane@example.com', password: 'correct horse battery' } }])
   })
 
   it('sends a new user to log in when logging in after signing up fails', async () => {

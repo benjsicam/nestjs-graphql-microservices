@@ -68,7 +68,7 @@ export class AuthService {
 
   /**
    * Revokes every session of the account, and its access tokens, and starts a new session for the caller, so that a
-   * password change signs out every other device (and anyone holding a stolen token) but not the one that made it.
+   * change of email or password signs out every other device (and anyone holding a stolen token) but not the one that made it.
    */
   async revokeAllSessions(user: User): Promise<SessionTokens> {
     return this.startSessionAt(user, await this.tokenVersions.revokeAll(user.id))

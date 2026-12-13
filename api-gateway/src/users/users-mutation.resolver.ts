@@ -59,7 +59,7 @@ export class UsersMutationResolver implements OnModuleInit {
 
   @Mutation(() => UserPayload)
   @UseGuards(GqlAuthGuard)
-  async updateEmail(@CurrentUser() user: User, @Args('data', { nullable: true }) data: UpdateEmailInput): Promise<UserPayload> {
+  async updateEmail(@Context() context: any, @CurrentUser() user: User, @Args('data', { nullable: true }) data: UpdateEmailInput): Promise<UserPayload> {
     await this.rateLimiter.consume(['passwordCheckPerAccount', user.id])
 
     // The password first, so that only the account's owner learns whether an email is taken
@@ -85,6 +85,8 @@ export class UsersMutationResolver implements OnModuleInit {
     )
 
     await this.rateLimiter.reset('passwordCheckPerAccount', user.id)
+
+    await this.revokeOtherSessions(context, updatedUser)
 
     return { user: updatedUser }
   }
@@ -114,10 +116,7 @@ export class UsersMutationResolver implements OnModuleInit {
 
     await this.rateLimiter.reset('passwordCheckPerAccount', user.id)
 
-    // Every session, on every device, and every access token, ends; this one continues with new tokens
-    const { accessToken, refreshToken } = await this.authService.revokeAllSessions(updatedUser)
-
-    this.authCookies.set(context.res, accessToken, refreshToken)
+    await this.revokeOtherSessions(context, updatedUser)
 
     return { user: updatedUser }
   }
@@ -132,5 +131,15 @@ export class UsersMutationResolver implements OnModuleInit {
         })
       })
     )
+  }
+
+  /**
+   * After a change of credentials (email or password): every session, on every device, and every access token, ends;
+   * the one that made the change continues with new tokens.
+   */
+  private async revokeOtherSessions(context: any, user: User): Promise<void> {
+    const { accessToken, refreshToken } = await this.authService.revokeAllSessions(user)
+
+    this.authCookies.set(context.res, accessToken, refreshToken)
   }
 }

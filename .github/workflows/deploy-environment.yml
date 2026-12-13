@@ -1,0 +1,163 @@
+name: Deploy environment
+
+# Applies one Kustomize overlay with every image pinned to the commit that was built.
+# Called by deploy.yml once per environment. The secrets come from the GitHub
+# Environment of the same name.
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: GitHub Environment to deploy to (dev, staging or prod)
+        required: true
+        type: string
+      overlay:
+        description: Directory under k8s/overlays
+        required: true
+        type: string
+      sha:
+        description: Commit whose images to deploy
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  KUSTOMIZE_VERSION: v5.8.3
+  KUBECTL_VERSION: v1.35.12
+  ROLLOUT_TIMEOUT: 10m
+
+jobs:
+  deploy:
+    name: Deploy to ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ inputs.environment }}
+      url: ${{ vars.APP_URL }}
+    # One rollout per environment at a time; a newer run waits instead of cancelling one midway.
+    concurrency:
+      group: deploy-${{ inputs.environment }}
+      cancel-in-progress: false
+    defaults:
+      run:
+        # Explicit bash adds -o pipefail (the implicit default is only bash -e).
+        shell: bash
+        working-directory: k8s/overlays/${{ inputs.overlay }}
+    steps:
+      # Runs can finish out of order, and staging and prod can wait hours for an approval.
+      # Deploy only while this commit is still the tip of master, so an older run never
+      # rolls back a newer one; the run for the newer commit deploys it instead.
+      - name: Check this is still the newest commit on master
+        id: head
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ inputs.sha }}
+        run: |
+          head="$(gh api "repos/${GITHUB_REPOSITORY}/commits/master" --jq .sha)"
+          if [ "${head}" = "${SHA}" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Skipping: master has moved on to ${head}, whose own run deploys it."
+            echo "current=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v7
+        if: steps.head.outputs.current == 'true'
+        with:
+          ref: ${{ inputs.sha }}
+
+      - uses: azure/setup-kubectl@v5
+        if: steps.head.outputs.current == 'true'
+        with:
+          version: ${{ env.KUBECTL_VERSION }}
+
+      - name: Install kustomize
+        if: steps.head.outputs.current == 'true'
+        working-directory: ${{ runner.temp }}
+        run: |
+          base="https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2F${KUSTOMIZE_VERSION}"
+          tarball="kustomize_${KUSTOMIZE_VERSION}_linux_amd64.tar.gz"
+          curl -fsSLO "${base}/${tarball}"
+          curl -fsSLO "${base}/checksums.txt"
+          sha256sum --ignore-missing --check checksums.txt
+          tar -xzf "${tarball}" kustomize
+          echo "${RUNNER_TEMP}" >> "$GITHUB_PATH"
+
+      - name: Write kubeconfig
+        if: steps.head.outputs.current == 'true'
+        env:
+          KUBE_CONFIG: ${{ secrets.KUBE_CONFIG }}
+        run: |
+          if [ -z "${KUBE_CONFIG}" ]; then
+            echo "::error::Secret KUBE_CONFIG is not set in the ${{ inputs.environment }} environment"
+            exit 1
+          fi
+          umask 077
+          printf '%s\n' "${KUBE_CONFIG}" > "${RUNNER_TEMP}/kubeconfig"
+          echo "KUBECONFIG=${RUNNER_TEMP}/kubeconfig" >> "$GITHUB_ENV"
+
+      # The overlay's secretGenerator reads these git-ignored files.
+      - name: Write secret env files
+        if: steps.head.outputs.current == 'true'
+        env:
+          DATABASE_ENV: ${{ secrets.DATABASE_ENV }}
+          CACHE_ENV: ${{ secrets.CACHE_ENV }}
+          ENTITY_CACHE_ENV: ${{ secrets.ENTITY_CACHE_ENV }}
+          JWT_ENV: ${{ secrets.JWT_ENV }}
+          SMTP_ENV: ${{ secrets.SMTP_ENV }}
+        run: |
+          umask 077
+          missing=0
+          for name in database cache entity-cache jwt smtp; do
+            var="${name^^}"
+            var="${var//-/_}_ENV"
+            if [ -z "${!var}" ]; then
+              echo "::error::Secret ${var} is not set in the ${{ inputs.environment }} environment"
+              missing=1
+            fi
+            printf '%s\n' "${!var}" > "secrets/${name}.env"
+          done
+          exit "${missing}"
+
+      - name: Pin images to ${{ inputs.sha }}
+        if: steps.head.outputs.current == 'true'
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          registry="ghcr.io/${GITHUB_REPOSITORY,,}"
+          for image in api-gateway users-svc posts-svc comments-svc mailer-svc; do
+            kustomize edit set image "${image}=${registry}/${image}:${SHA}"
+          done
+
+      - name: Build manifests
+        if: steps.head.outputs.current == 'true'
+        run: kustomize build . > "${RUNNER_TEMP}/manifests.yaml"
+
+      # Secret values are masked in kubectl diff output. Exit code 1 only means "differences found".
+      - name: Diff
+        if: steps.head.outputs.current == 'true'
+        run: kubectl diff -f "${RUNNER_TEMP}/manifests.yaml" || [ "$?" -eq 1 ]
+
+      - name: Apply
+        if: steps.head.outputs.current == 'true'
+        run: kubectl apply -f "${RUNNER_TEMP}/manifests.yaml" -o name | tee "${RUNNER_TEMP}/applied.txt"
+
+      - name: Wait for rollouts
+        if: steps.head.outputs.current == 'true'
+        run: |
+          # Wait on exactly the Deployments that were applied, in the overlay's namespace.
+          namespace="$(sed -n 's|^namespace/||p' "${RUNNER_TEMP}/applied.txt")"
+          mapfile -t deployments < <(grep '^deployment' "${RUNNER_TEMP}/applied.txt")
+          if [ -z "${namespace}" ] || [ "${#deployments[@]}" -eq 0 ]; then
+            echo "::error::Could not find the namespace or Deployments in the applied manifests"
+            exit 1
+          fi
+          for deployment in "${deployments[@]}"; do
+            kubectl -n "${namespace}" rollout status "${deployment}" --timeout "${ROLLOUT_TIMEOUT}"
+          done
+
+      - name: Remove credentials
+        if: always()
+        working-directory: .
+        run: rm -f "${RUNNER_TEMP}/kubeconfig" k8s/overlays/${{ inputs.overlay }}/secrets/*.env

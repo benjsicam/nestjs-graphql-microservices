@@ -206,6 +206,7 @@ One-time setup in the repository's **Settings**:
   | `KUBE_CONFIG`  | A kubeconfig (plain YAML) for that cluster, ideally for a service account allowed to manage only that namespace's workloads, config and secrets |
   | `DATABASE_ENV` | The contents of `secrets/database.env` (see `k8s/overlays/<env>/secrets/database.env.example`)                                                |
   | `CACHE_ENV`    | The contents of `secrets/cache.env`                                                                                                           |
+  | `ENTITY_CACHE_ENV` | The contents of `secrets/entity-cache.env` (the read cache's own Redis)                                                                   |
   | `JWT_ENV`      | The contents of `secrets/jwt.env`                                                                                                             |
   | `SMTP_ENV`     | The contents of `secrets/smtp.env`                                                                                                            |
 

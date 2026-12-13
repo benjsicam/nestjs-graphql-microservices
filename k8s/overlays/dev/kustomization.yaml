@@ -35,8 +35,9 @@ images:
     newTag: latest
 
 # The Deploy workflow writes secrets/*.env from the GitHub Environment's DATABASE_ENV,
-# CACHE_ENV, JWT_ENV and SMTP_ENV secrets. To apply by hand, copy each
-# secrets/*.env.example to secrets/*.env and fill it in (the .env files are git-ignored). The generated names carry a content hash, so changing a secret rolls
+# CACHE_ENV, ENTITY_CACHE_ENV, JWT_ENV and SMTP_ENV secrets. To apply by hand, copy
+# each secrets/*.env.example to secrets/*.env and fill it in (the .env files are
+# git-ignored). The generated names carry a content hash, so changing a secret rolls
 # the pods that use it. For production, prefer an operator such as External Secrets
 # that syncs from a vault, and drop this block.
 secretGenerator:

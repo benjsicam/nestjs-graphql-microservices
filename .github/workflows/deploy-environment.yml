@@ -103,13 +103,15 @@ jobs:
         env:
           DATABASE_ENV: ${{ secrets.DATABASE_ENV }}
           CACHE_ENV: ${{ secrets.CACHE_ENV }}
+          ENTITY_CACHE_ENV: ${{ secrets.ENTITY_CACHE_ENV }}
           JWT_ENV: ${{ secrets.JWT_ENV }}
           SMTP_ENV: ${{ secrets.SMTP_ENV }}
         run: |
           umask 077
           missing=0
-          for name in database cache jwt smtp; do
-            var="${name^^}_ENV"
+          for name in database cache entity-cache jwt smtp; do
+            var="${name^^}"
+            var="${var//-/_}_ENV"
             if [ -z "${!var}" ]; then
               echo "::error::Secret ${var} is not set in the ${{ inputs.environment }} environment"
               missing=1

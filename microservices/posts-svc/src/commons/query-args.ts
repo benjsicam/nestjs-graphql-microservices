@@ -1,6 +1,7 @@
 import { isEmpty } from 'lodash'
 
-import { OrderBy } from './query-args.interface'
+import { IQuery } from './commons.interface'
+import { IFindManyArgs, OrderBy } from './query-args.interface'
 
 /**
  * Turns the `commons.Query` message into Prisma query arguments.
@@ -64,6 +65,36 @@ export function toSelect(fields?: string[]): Record<string, true> | undefined {
   if (isEmpty(fields)) return undefined
 
   return Object.fromEntries(fields.map((field) => [field, true]))
+}
+
+/**
+ * The arguments of a `findMany` call from the `commons.Query` message, leaving out the empty ones.
+ */
+export function toFindManyArgs(query: IQuery = {}): IFindManyArgs {
+  return {
+    select: toSelect(query.select),
+    where: toWhere(query.where),
+    orderBy: toOrderBy(query.orderBy),
+    take: query.take,
+    before: query.before || undefined,
+    after: query.after || undefined
+  }
+}
+
+/** The most values one `commons.BatchQuery` may carry: as many as the gateway's DataLoaders put in one batch. */
+export const MAX_BATCH_SIZE = 100
+
+/**
+ * The where input of each `findMany` of a batch, in the order of the values: `where` ANDed with `field` equal to the
+ * value. The gateway batches the related records of many parents this way, such as the posts of many authors, with
+ * the same query (search, filter, order and page) for each.
+ */
+export function toBatchWheres(field: string, values: string[] = [], where?: Record<string, any>): Record<string, any>[] {
+  if (isEmpty(field)) throw new InvalidQueryError('The field argument is required.')
+
+  if (values.length > MAX_BATCH_SIZE) throw new InvalidQueryError(`A batch takes at most ${MAX_BATCH_SIZE} values.`)
+
+  return values.map((value) => (where ? { AND: [{ [field]: value }, where] } : { [field]: value }))
 }
 
 /**

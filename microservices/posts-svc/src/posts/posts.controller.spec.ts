@@ -50,6 +50,32 @@ describe('PostsController', () => {
     })
   })
 
+  describe('findManyBatch', () => {
+    const pageOf = (node: any) => ({ edges: [{ node, cursor: node.id }], pageInfo: { startCursor: node.id, endCursor: node.id, hasNextPage: false, hasPreviousPage: false } })
+
+    it('runs the query once per value, scoped to it, and answers in the order of the values', async () => {
+      const [first, second] = [makePost(), makePost()]
+      const where = { published: true }
+
+      service.findMany.mockImplementation(async ({ where: scoped }) => pageOf(scoped.AND[0].author === 'b' ? second : first))
+
+      const result = await controller.findManyBatch({ query: { where: JSON.stringify(where), orderBy: '[{"createdAt":"desc"}]', take: 5 }, field: 'author', values: ['a', 'b'] })
+
+      expect(service.findMany).toHaveBeenNthCalledWith(1, { select: undefined, where: { AND: [{ author: 'a' }, where] }, orderBy: [{ createdAt: 'desc' }], take: 5, before: undefined, after: undefined })
+      expect(service.findMany).toHaveBeenNthCalledWith(2, { select: undefined, where: { AND: [{ author: 'b' }, where] }, orderBy: [{ createdAt: 'desc' }], take: 5, before: undefined, after: undefined })
+      expect(result).toEqual({ results: [pageOf(first), pageOf(second)] })
+    })
+
+    it('answers no pages for no values', async () => {
+      await expect(controller.findManyBatch({ field: 'author' })).resolves.toEqual({ results: [] })
+      expect(service.findMany).not.toHaveBeenCalled()
+    })
+
+    it('rejects a batch without a field', async () => {
+      await expect(controller.findManyBatch({ query: {}, field: '', values: ['a'] })).rejects.toThrow('The field argument is required.')
+    })
+  })
+
   describe('findUnique', () => {
     it('returns the record', async () => {
       const record = makePost()

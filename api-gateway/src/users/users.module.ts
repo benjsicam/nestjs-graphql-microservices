@@ -11,11 +11,10 @@ import { UtilsModule } from '../utils/utils.module'
 import { grpcChannelOptions } from '../grpc/client-options'
 import { AuthModule } from '../auth/auth.module'
 import { MailerModule } from '../mailer/mailer.module'
-import { CommentsModule } from '../comments/comments.module'
-import { PostsModule } from '../posts/posts.module'
+import { LoadersModule } from '../loaders/loaders.module'
 
 @Module({
-  imports: [ConfigModule, UtilsModule, MailerModule, forwardRef(() => AuthModule), forwardRef(() => CommentsModule), forwardRef(() => PostsModule)],
+  imports: [ConfigModule, UtilsModule, MailerModule, forwardRef(() => AuthModule), forwardRef(() => LoadersModule)],
   providers: [
     UsersTypeResolver,
     UsersQueryResolver,

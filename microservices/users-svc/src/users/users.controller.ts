@@ -6,7 +6,7 @@ import { ICount, Iid, IQuery } from '../commons/commons.interface'
 import { IUsersService } from './users.interface'
 import { IConnection } from '../commons/cursor-pagination.interface'
 import { notFound } from '../commons/rpc-errors'
-import { toOrderBy, toSelect, toWhere } from '../commons/query-args'
+import { toFindManyArgs, toSelect, toWhere } from '../commons/query-args'
 
 import { UserDto } from './user.dto'
 
@@ -16,14 +16,7 @@ export class UsersController {
 
   @GrpcMethod('UsersService', 'findMany')
   async findMany(query: IQuery): Promise<IConnection<UserDto>> {
-    return this.service.findMany({
-      select: toSelect(query.select),
-      where: toWhere(query.where),
-      orderBy: toOrderBy(query.orderBy),
-      take: query.take,
-      before: query.before || undefined,
-      after: query.after || undefined
-    })
+    return this.service.findMany(toFindManyArgs(query))
   }
 
   @GrpcMethod('UsersService', 'findUnique')

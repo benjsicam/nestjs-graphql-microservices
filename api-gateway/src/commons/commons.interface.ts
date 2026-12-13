@@ -15,6 +15,16 @@ export interface IQuery {
   after?: string
 }
 
+/**
+ * The `commons.BatchQuery` gRPC message: one findMany per value, each with the query's where ANDed with `field` equal
+ * to the value.
+ */
+export interface IBatchQuery {
+  query: IQuery
+  field: string
+  values: string[]
+}
+
 export interface ICount {
   count: number
 }

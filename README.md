@@ -41,6 +41,15 @@ This architecture implements the following Microservice Design Patterns:
 
 The gateway is [code first](https://docs.nestjs.com/graphql/quick-start#code-first): the schema is generated from the decorated model, input and args classes and the resolvers in `api-gateway/src`, and served by [GraphQL Yoga](https://the-guild.dev/graphql/yoga-server) on Fastify, with subscriptions over WebSocket ([`graphql-ws`](https://github.com/enisdenjo/graphql-ws)).
 
+#### Batching (DataLoader)
+
+Related records are loaded with [DataLoader](https://github.com/graphql/dataloader), so a field nested in a list costs one call to a microservice, not one per item (the N+1 problem):
+
+- `Post.author`, `Comment.author` and `Comment.post` load by id: the authors of a page of 100 posts take one `findMany` (`id in [...]`) to users-svc.
+- `User.posts`, `User.comments` and `Post.comments` load a page per parent: the posts of a page of users take one `findManyBatch` to posts-svc, which runs the same query (search, filter, order and page size) for each user. Fields with different arguments are batched apart.
+
+At most 100 keys go in one call. The loaders belong to one operation (its GraphQL context), never to the gateway, so nothing one user loads is served to another. Each root field of a mutation, and each event of a subscription, gets loaders of its own, so it never sees a record as it was before a change. The code is in `api-gateway/src/loaders/`.
+
 #### Security
 
 The gateway authenticates with HTTP-only cookies, so it guards against other sites using them:
@@ -259,7 +268,7 @@ The root `Makefile` holds the project-wide tasks. Run `make help` to list them. 
 * [ ] Add request/input data validation
 * [x] Improve logging
 * [x] Improve error handling
-* [ ] Add DataLoader support
+* [x] Add DataLoader support
 
 ### Microservices
 

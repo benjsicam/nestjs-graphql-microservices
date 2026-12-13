@@ -1,48 +1,22 @@
-import { Inject, OnModuleInit } from '@nestjs/common'
-import { lastValueFrom } from 'rxjs'
-import { ClientGrpcProxy } from '@nestjs/microservices'
-import { Resolver, Parent, ResolveField } from '@nestjs/graphql'
+import { Resolver, Context, Info, Parent, ResolveField } from '@nestjs/graphql'
+import { GraphQLResolveInfo } from 'graphql'
 
 import { Comment } from './comment.model'
-import { IPostsService } from '../posts/posts.interface'
+import { DataLoaders } from '../loaders/data-loaders'
 import { Post } from '../posts/post.model'
-import { IUsersService } from '../users/users.interface'
 import { User } from '../users/user.model'
 
 @Resolver(() => Comment)
-export class CommentsTypeResolver implements OnModuleInit {
-  constructor(
-    @Inject('PostsServiceClient')
-    private readonly postsServiceClient: ClientGrpcProxy,
-
-    @Inject('UsersServiceClient')
-    private readonly usersServiceClient: ClientGrpcProxy
-  ) {}
-
-  private postsService: IPostsService
-
-  private usersService: IUsersService
-
-  onModuleInit(): void {
-    this.postsService = this.postsServiceClient.getService<IPostsService>('PostsService')
-    this.usersService = this.usersServiceClient.getService<IUsersService>('UsersService')
-  }
+export class CommentsTypeResolver {
+  constructor(private readonly loaders: DataLoaders) {}
 
   @ResolveField('author', () => User)
-  async getAuthor(@Parent() comment: Comment): Promise<User> {
-    return lastValueFrom(
-      this.usersService.findUnique({
-        id: comment.author
-      })
-    )
+  async getAuthor(@Parent() comment: Comment, @Context() context: object, @Info() info: GraphQLResolveInfo): Promise<User> {
+    return this.loaders.of(context, info).users.load(comment.author)
   }
 
   @ResolveField('post', () => Post)
-  async getPost(@Parent() comment: Comment): Promise<Post> {
-    return lastValueFrom(
-      this.postsService.findUnique({
-        id: comment.post
-      })
-    )
+  async getPost(@Parent() comment: Comment, @Context() context: object, @Info() info: GraphQLResolveInfo): Promise<Post> {
+    return this.loaders.of(context, info).posts.load(comment.post)
   }
 }

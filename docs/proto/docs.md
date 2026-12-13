@@ -7,12 +7,14 @@
     - [Comment](#comment-Comment)
     - [CommentEdge](#comment-CommentEdge)
     - [CreateCommentInput](#comment-CreateCommentInput)
+    - [FindCommentsBatchPayload](#comment-FindCommentsBatchPayload)
     - [FindCommentsPayload](#comment-FindCommentsPayload)
     - [UpdateCommentInput](#comment-UpdateCommentInput)
   
     - [CommentsService](#comment-CommentsService)
   
 - [commons.proto](#commons-proto)
+    - [BatchQuery](#commons-BatchQuery)
     - [Count](#commons-Count)
     - [Id](#commons-Id)
     - [PageInfo](#commons-PageInfo)
@@ -34,6 +36,7 @@
   
 - [post.proto](#post-proto)
     - [CreatePostInput](#post-CreatePostInput)
+    - [FindPostsBatchPayload](#post-FindPostsBatchPayload)
     - [FindPostsPayload](#post-FindPostsPayload)
     - [Post](#post-Post)
     - [PostEdge](#post-PostEdge)
@@ -115,6 +118,21 @@
 
 
 
+<a name="comment-FindCommentsBatchPayload"></a>
+
+### FindCommentsBatchPayload
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| results | [FindCommentsPayload](#comment-FindCommentsPayload) | repeated | One page per value of the BatchQuery, in the same order. |
+
+
+
+
+
+
 <a name="comment-FindCommentsPayload"></a>
 
 ### FindCommentsPayload
@@ -161,6 +179,7 @@
 | Method Name | Request Type | Response Type | Description |
 | ----------- | ------------ | ------------- | ------------|
 | findMany | [.commons.Query](#commons-Query) | [FindCommentsPayload](#comment-FindCommentsPayload) | A lookup by ids only (where {&#34;id&#34;:{&#34;in&#34;:[...]}}) reads through the service&#39;s cache. |
+| findManyBatch | [.commons.BatchQuery](#commons-BatchQuery) | [FindCommentsBatchPayload](#comment-FindCommentsBatchPayload) |  |
 | findUnique | [.commons.Id](#commons-Id) | [Comment](#comment-Comment) | From the service&#39;s cache when it holds the comment. |
 | findFirst | [.commons.Query](#commons-Query) | [Comment](#comment-Comment) |  |
 | count | [.commons.Query](#commons-Query) | [.commons.Count](#commons-Count) |  |
@@ -176,6 +195,24 @@
 <p align="right"><a href="#top">Top</a></p>
 
 ## commons.proto
+
+
+
+<a name="commons-BatchQuery"></a>
+
+### BatchQuery
+A findMany per value, for DataLoader batches: `query` with its where ANDed with `field` equal to the value, so
+that one call loads a page of related records for each of many parents (such as the posts of many authors).
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| query | [Query](#commons-Query) |  |  |
+| field | [string](#string) |  | The field that relates a record to its parent, e.g. &#34;author&#34;. |
+| values | [string](#string) | repeated | At most 100 values. The results come in the same order. |
+
+
+
 
 
 
@@ -410,6 +447,21 @@ Prisma query arguments.
 
 
 
+<a name="post-FindPostsBatchPayload"></a>
+
+### FindPostsBatchPayload
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| results | [FindPostsPayload](#post-FindPostsPayload) | repeated | One page per value of the BatchQuery, in the same order. |
+
+
+
+
+
+
 <a name="post-FindPostsPayload"></a>
 
 ### FindPostsPayload
@@ -494,6 +546,7 @@ Prisma query arguments.
 | Method Name | Request Type | Response Type | Description |
 | ----------- | ------------ | ------------- | ------------|
 | findMany | [.commons.Query](#commons-Query) | [FindPostsPayload](#post-FindPostsPayload) | A lookup by ids only (where {&#34;id&#34;:{&#34;in&#34;:[...]}}) reads through the service&#39;s cache. |
+| findManyBatch | [.commons.BatchQuery](#commons-BatchQuery) | [FindPostsBatchPayload](#post-FindPostsBatchPayload) |  |
 | findUnique | [.commons.Id](#commons-Id) | [Post](#post-Post) | From the service&#39;s cache when it holds the post. |
 | findFirst | [.commons.Query](#commons-Query) | [Post](#post-Post) |  |
 | count | [.commons.Query](#commons-Query) | [.commons.Count](#commons-Count) |  |

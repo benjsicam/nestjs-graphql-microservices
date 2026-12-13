@@ -3,11 +3,11 @@ import { GrpcMethod, RpcException } from '@nestjs/microservices'
 import { Metadata, status } from '@grpc/grpc-js'
 import { get, isEmpty } from 'lodash'
 
-import { ICount, Iid, IQuery } from '../commons/commons.interface'
+import { IBatchQuery, ICount, Iid, IQuery } from '../commons/commons.interface'
 import { IPostsService, IPostUpdateInput } from './posts.interface'
 import { IConnection } from '../commons/cursor-pagination.interface'
 import { notFound } from '../commons/rpc-errors'
-import { toOrderBy, toSelect, toWhere } from '../commons/query-args'
+import { toBatchWheres, toFindManyArgs, toSelect, toWhere } from '../commons/query-args'
 
 import { PostDto } from './post.dto'
 
@@ -17,14 +17,16 @@ export class PostsController {
 
   @GrpcMethod('PostsService', 'findMany')
   async findMany(query: IQuery): Promise<IConnection<PostDto>> {
-    return this.service.findMany({
-      select: toSelect(query.select),
-      where: toWhere(query.where),
-      orderBy: toOrderBy(query.orderBy),
-      take: query.take,
-      before: query.before || undefined,
-      after: query.after || undefined
-    })
+    return this.service.findMany(toFindManyArgs(query))
+  }
+
+  /** A page of records for each value of the batch's field, in the order of the values (see toBatchWheres). */
+  @GrpcMethod('PostsService', 'findManyBatch')
+  async findManyBatch({ query, field, values }: IBatchQuery): Promise<{ results: IConnection<PostDto>[] }> {
+    const args = toFindManyArgs(query)
+    const results = await Promise.all(toBatchWheres(field, values, args.where).map((where) => this.service.findMany({ ...args, where })))
+
+    return { results }
   }
 
   @GrpcMethod('PostsService', 'findUnique')

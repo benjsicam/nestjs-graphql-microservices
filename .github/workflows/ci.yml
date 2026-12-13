@@ -41,6 +41,24 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      # Integration tests query through PgBouncer in transaction mode, as in
+      # docker-compose and Kubernetes; migrations go to Postgres directly.
+      pgbouncer:
+        image: edoburu/pgbouncer:v1.26.1-p0
+        env:
+          DB_HOST: postgres
+          DB_USER: postgres
+          DB_PASSWORD: postgres
+          AUTH_TYPE: scram-sha-256
+          POOL_MODE: transaction
+          MAX_PREPARED_STATEMENTS: "200"
+        ports:
+          - 6432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -p 5432"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
       redis:
         image: redis:8.12-alpine
         ports:
@@ -53,7 +71,9 @@ jobs:
     env:
       NODE_ENV: test
       DB_HOST: localhost
-      DB_PORT: "5432"
+      DB_PORT: "6432"
+      DB_DIRECT_HOST: localhost
+      DB_DIRECT_PORT: "5432"
       DB_USERNAME: postgres
       DB_PASSWORD: postgres
       DB_DATABASE: postgres

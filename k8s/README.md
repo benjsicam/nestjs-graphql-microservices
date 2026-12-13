@@ -6,12 +6,13 @@ Plain manifests composed with [Kustomize](https://kustomize.io/) (built into `ku
 k8s/
 ├── base/                     # environment-agnostic
 │   ├── kustomization.yaml
-│   ├── network-policies.yaml # default-deny ingress, then gateway <- world, services <- gateway
+│   ├── network-policies.yaml # default-deny ingress, then gateway <- world, services <- gateway, pgbouncer <- db services
 │   ├── api-gateway/          # Deployment, Service, HTTPRoute, HPA, VPA, PDB, ServiceAccount, config.env
 │   ├── users-svc/            # Deployment, Service, HPA, VPA, PDB, ServiceAccount, config.env
 │   ├── posts-svc/
 │   ├── comments-svc/
-│   └── mailer-svc/
+│   ├── mailer-svc/
+│   └── pgbouncer/            # Deployment, Service, PDB, ServiceAccount, config.env
 └── overlays/
     ├── dev/                  # namespace dev,  1-3 replicas per service
     ├── staging/              # namespace stg,  2-6 replicas
@@ -42,7 +43,24 @@ kubectl apply -k .
 
 `kubectl diff -k .` shows what would change first. The `.env` files are git-ignored. In production, an operator such as External Secrets or Sealed Secrets is a better source for the `database`, `cache`, `jwt` and `smtp` Secrets than files on disk.
 
-Postgres and Redis are not part of these manifests: use managed services or their own operators/charts, and point the `database` and `cache` secrets at them.
+Postgres and Redis are not part of these manifests: use managed services or their own operators/charts, and point the `database` and `cache` secrets at them. In the `database` secret, `DB_HOST` stays `pgbouncer` and `DB_DIRECT_HOST`/`DB_DIRECT_PORT` name the Postgres server (see below).
+
+## Connection pooling
+
+A `pgbouncer` Deployment ([PgBouncer](https://www.pgbouncer.org/) 1.26, `edoburu/pgbouncer` image) pools connections between the services and Postgres in transaction mode.
+
+```
+users-svc / posts-svc / comments-svc ──(queries)──> pgbouncer Service ──> Postgres (DB_DIRECT_HOST)
+                     └──────────(prisma migrate deploy, at startup)──────────┘
+```
+
+* It reads the upstream address and credentials from the same `database` Secret (`DB_DIRECT_HOST`, `DB_DIRECT_PORT`, `DB_USERNAME`, `DB_PASSWORD`) and routes every database name to that server. Pool settings are in `base/pgbouncer/config.env`.
+* **Sizing.** Each PgBouncer pod opens at most `MAX_DB_CONNECTIONS` (30) server connections, so Postgres sees at most replicas × 30. Replicas are fixed per overlay (dev 1, staging 2, prod 3) rather than autoscaled, because adding poolers adds server connections. Keep replicas × `MAX_DB_CONNECTIONS` below the database's `max_connections`, with headroom for migrations and admin sessions. One PgBouncer process handles thousands of queries per second on a single core.
+* **Resiliency.** Service pods keep their connections to PgBouncer through a database restart or failover; queries queue for up to `QUERY_WAIT_TIMEOUT` (30 s) and server connections are recycled hourly (`SERVER_LIFETIME`) and re-resolve DNS every 30 s, so a moved endpoint is picked up. Readiness asks PgBouncer, not Postgres, so a database outage doesn't empty the Service.
+* **Rolling restarts.** PgBouncer 1.23+ shuts down gracefully on SIGTERM, waiting for clients to leave; the services' `pg` pools close idle connections after 10 s, and `terminationGracePeriodSeconds` is 60.
+* **Network policy.** `pgbouncer-ingress` admits only users-svc, posts-svc and comments-svc on port 5432. Egress stays open, as the services still reach Postgres directly for migrations.
+* **TLS.** `SERVER_TLS_SSLMODE=prefer` encrypts the hop to Postgres when it offers TLS. Set `require` or `verify-full` (with a CA file mounted from a Secret) where your database enforces it.
+* Hardened like the services: UID 70 (`postgres` in the image), read-only root filesystem, no capabilities. The entrypoint renders `pgbouncer.ini` and `userlist.txt` into a memory-backed `emptyDir` at `/etc/pgbouncer`.
 
 ## Resources and autoscaling
 
@@ -55,6 +73,7 @@ Starting requests, sized from what each service does (users-svc idles at about 5
 | posts-svc    | 100m        | 256Mi                    | 192Mi - 768Mi    | 1-3 / 2-4 / 3-12          |
 | comments-svc | 100m        | 256Mi                    | 192Mi - 768Mi    | 1-3 / 2-4 / 3-12          |
 | mailer-svc   | 50m         | 160Mi                    | 128Mi - 512Mi    | 1-2 / 2-3 / 2-4           |
+| pgbouncer    | 50m         | 64Mi (limit 128Mi)       | none             | 1 / 2 / 3 (fixed)         |
 
 The gateway gets the most CPU because it parses and validates every GraphQL query, verifies JWTs, hashes passwords with bcrypt and fans out to every service.
 

@@ -11,6 +11,11 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     const schema = url.searchParams.get('schema') || 'public'
 
     url.searchParams.delete('schema')
+    // `pgbouncer=true` is a Prisma query-engine flag that node-postgres does not
+    // understand. It is not needed here: the pg driver adapter sends unnamed
+    // statements, which PgBouncer's transaction pooling handles, and the schema
+    // is qualified in each query instead of set with search_path.
+    url.searchParams.delete('pgbouncer')
 
     super({ adapter: new PrismaPg({ connectionString: url.toString() }, { schema }) })
   }

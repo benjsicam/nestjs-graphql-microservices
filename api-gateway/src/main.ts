@@ -7,12 +7,15 @@ import { Logger } from 'nestjs-pino'
 
 import { AppModule } from './app.module'
 import { createAdapter, setupApp } from './app.setup'
+import { exitOnFatal, handleProcessErrors } from './logging/process-handlers'
 
 async function main() {
-  const app = await setupApp(await NestFactory.create<NestFastifyApplication>(AppModule, createAdapter()))
+  // Nest's own startup lines go through the JSON logger too, once it exists
+  const app = await setupApp(await NestFactory.create<NestFastifyApplication>(AppModule, createAdapter(), { bufferLogs: true }))
   const configService: ConfigService = app.get(ConfigService)
 
   app.useLogger(app.get(Logger))
+  // SIGTERM (a rollout, a scale-down) stops taking requests and closes subscriptions and connections before exiting
   app.enableShutdownHooks()
 
   // Bind every interface: "::" also takes IPv4, so probes for "localhost" answer whether it resolves to ::1 or
@@ -22,4 +25,6 @@ async function main() {
   return app.listen(configService.get<number>('GRAPHQL_PORT'), hasIPv6 ? '::' : '0.0.0.0')
 }
 
-main()
+handleProcessErrors()
+
+main().catch(exitOnFatal('Failed to start'))

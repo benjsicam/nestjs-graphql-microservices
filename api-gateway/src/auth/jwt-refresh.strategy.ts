@@ -4,10 +4,10 @@ import { Injectable, OnModuleInit, Inject } from '@nestjs/common'
 import { lastValueFrom } from 'rxjs'
 import { ClientGrpcProxy } from '@nestjs/microservices'
 
-import { PinoLogger } from 'nestjs-pino'
 import { get } from 'lodash'
 import { Strategy, ExtractJwt } from 'passport-jwt'
 
+import { ifNotFound } from '../graphql/errors'
 import { IUsersService } from '../users/users.interface'
 import { AuthService, RefreshSession } from './auth.service'
 
@@ -19,9 +19,7 @@ export class JwtRefreshStrategy extends PassportStrategy(Strategy, 'jwt-refresh'
 
     private readonly configService: ConfigService,
 
-    private readonly authService: AuthService,
-
-    private readonly logger: PinoLogger
+    private readonly authService: AuthService
   ) {
     super({
       secretOrKey: configService.get<string>('JWT_REFRESHTOKEN_SECRET'),
@@ -30,8 +28,6 @@ export class JwtRefreshStrategy extends PassportStrategy(Strategy, 'jwt-refresh'
       algorithms: ['HS256'],
       jwtFromRequest: ExtractJwt.fromExtractors([(req) => get(req, 'cookies.refresh-token')])
     })
-
-    logger.setContext(JwtRefreshStrategy.name)
   }
 
   private usersService: IUsersService
@@ -50,7 +46,7 @@ export class JwtRefreshStrategy extends PassportStrategy(Strategy, 'jwt-refresh'
       this.usersService.findUnique({
         id: payload.sub
       })
-    ).catch(() => null)
+    ).catch(ifNotFound(null))
 
     return user && { user, session: payload.fam, tokenId: payload.jti, version: payload.ver ?? 0 }
   }

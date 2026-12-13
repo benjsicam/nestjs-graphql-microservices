@@ -1,5 +1,6 @@
 import { Controller, Get, Inject, OnModuleInit, ServiceUnavailableException } from '@nestjs/common'
 import { ClientGrpcProxy } from '@nestjs/microservices'
+import { PinoLogger } from 'nestjs-pino'
 import { catchError, firstValueFrom, map, of, timeout } from 'rxjs'
 
 import { IHealthService, IReadiness } from './health.interface'
@@ -18,7 +19,12 @@ export class HealthController implements OnModuleInit {
 
   private services: Record<string, IHealthService> = {}
 
-  constructor(@Inject(HEALTH_CLIENTS) private readonly clients: Record<string, ClientGrpcProxy>) {}
+  constructor(
+    @Inject(HEALTH_CLIENTS) private readonly clients: Record<string, ClientGrpcProxy>,
+    private readonly logger: PinoLogger
+  ) {
+    logger.setContext(HealthController.name)
+  }
 
   onModuleInit(): void {
     this.services = Object.fromEntries(Object.entries(this.clients).map(([name, client]) => [name, client.getService<IHealthService>('Health')]))
@@ -37,7 +43,11 @@ export class HealthController implements OnModuleInit {
           service.check({ service: '' }).pipe(
             timeout(HealthController.TIMEOUT_MS),
             map(({ status }) => status),
-            catchError(() => of('UNREACHABLE' as const))
+            catchError((error: unknown) => {
+              this.logger.warn({ err: error, backend: name }, 'Health check failed')
+
+              return of('UNREACHABLE' as const)
+            })
           )
         )
 
@@ -48,7 +58,11 @@ export class HealthController implements OnModuleInit {
     const services = Object.fromEntries(entries)
     const ready = entries.every(([, status]) => status === 'SERVING')
 
-    if (!ready) throw new ServiceUnavailableException({ status: 'error', services })
+    // Probes do not log their requests (see UNLOGGED_PATHS), so a gateway that is not ready says why here
+    if (!ready) {
+      this.logger.warn({ services }, 'Not ready')
+      throw new ServiceUnavailableException({ status: 'error', services })
+    }
 
     return { status: 'ok', services }
   }

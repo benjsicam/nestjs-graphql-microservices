@@ -3,8 +3,6 @@ import { lastValueFrom } from 'rxjs'
 import { ClientGrpcProxy } from '@nestjs/microservices'
 import { Resolver, Parent, ResolveField } from '@nestjs/graphql'
 
-import { PinoLogger } from 'nestjs-pino'
-
 import { Comment } from './comment.model'
 import { IPostsService } from '../posts/posts.interface'
 import { Post } from '../posts/post.model'
@@ -18,12 +16,8 @@ export class CommentsTypeResolver implements OnModuleInit {
     private readonly postsServiceClient: ClientGrpcProxy,
 
     @Inject('UsersServiceClient')
-    private readonly usersServiceClient: ClientGrpcProxy,
-
-    private readonly logger: PinoLogger
-  ) {
-    logger.setContext(CommentsTypeResolver.name)
-  }
+    private readonly usersServiceClient: ClientGrpcProxy
+  ) {}
 
   private postsService: IPostsService
 

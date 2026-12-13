@@ -2,15 +2,23 @@ import { status } from '@grpc/grpc-js'
 import { HttpException } from '@nestjs/common'
 import { GraphQLError } from 'graphql'
 import { maskError as maskUnexpectedError } from 'graphql-yoga'
+import { PinoLogger } from 'nestjs-pino'
+import { Logger } from 'pino'
+
+import { currentRequestId } from '../logging/request-context'
 
 /**
  * The gRPC statuses the microservices answer for a client's mistake, with a message meant for the client (in the
- * error's `details`): an invalid where/orderBy or cursor, a record that does not exist, another user's record.
+ * error's `details`): an invalid where/orderBy or cursor, a record that does not exist, another user's record, a
+ * duplicate, a related record that does not exist, a conflicting change.
  */
 const GRPC_CODES: Record<number, string> = {
   [status.INVALID_ARGUMENT]: 'BAD_USER_INPUT',
   [status.NOT_FOUND]: 'NOT_FOUND',
-  [status.PERMISSION_DENIED]: 'FORBIDDEN'
+  [status.PERMISSION_DENIED]: 'FORBIDDEN',
+  [status.ALREADY_EXISTS]: 'CONFLICT',
+  [status.FAILED_PRECONDITION]: 'BAD_USER_INPUT',
+  [status.ABORTED]: 'CONFLICT'
 }
 
 const HTTP_CODES: Record<number, string> = {
@@ -23,29 +31,60 @@ const HTTP_CODES: Record<number, string> = {
 /** An error caused by what the client sent, shown to it as is. */
 export const userInputError = (message: string): GraphQLError => new GraphQLError(message, { extensions: { code: 'BAD_USER_INPUT' } })
 
+/** Whether an error is a microservice's answer that the record does not exist. */
+export const isNotFound = (error: unknown): boolean => (error as { code?: number } | undefined)?.code === status.NOT_FOUND
+
+/**
+ * For a call whose record may not exist: turns the microservice's NOT_FOUND into `value`, and lets any other error
+ * (the microservice is down, times out, fails) through, to be logged and answered as an unexpected error.
+ */
+export const ifNotFound =
+  <T>(value: T) =>
+  (error: unknown): T => {
+    if (isNotFound(error)) return value
+
+    throw error
+  }
+
 const exposed = (error: GraphQLError, message: string, code: string): GraphQLError =>
   new GraphQLError(message, { nodes: error.nodes, source: error.source, positions: error.positions, path: error.path, extensions: { code } })
+
+const pathOf = (error: unknown): string | undefined => (error instanceof GraphQLError && error.path ? error.path.join('.') : undefined)
 
 /**
  * Decides what clients see of an error. Errors thrown as GraphQLError (see userInputError) are shown as they are, and
  * so are the client errors of Nest (such as the guards' 401) and of the microservices. Anything else is replaced with
- * Yoga's "Unexpected error.", so that internal details (gRPC, database, stack traces) do not reach clients; it is
- * still logged, and in development (NODE_ENV=development) Yoga adds the original error to the response.
+ * Yoga's "Unexpected error." and the id of the request, so that internal details (gRPC, database, stack traces) do
+ * not reach clients but can be found in the logs: the original error is logged here, with its stack. In development
+ * (NODE_ENV=development) Yoga adds the original error to the response.
  */
-export const maskError = (error: unknown, message: string, isDev?: boolean): Error => {
-  if (!(error instanceof GraphQLError)) return maskUnexpectedError(error, message, isDev)
+export const createMaskError =
+  (logger: () => Logger | undefined = () => PinoLogger.root) =>
+  (error: unknown, message: string, isDev?: boolean): Error => {
+    const original = error instanceof GraphQLError ? error.originalError : error
 
-  const original = error.originalError
+    if (original instanceof HttpException && original.getStatus() < 500) {
+      return exposed(error as GraphQLError, original.message, HTTP_CODES[original.getStatus()] ?? 'BAD_REQUEST')
+    }
 
-  if (original instanceof HttpException && original.getStatus() < 500) {
-    return exposed(error, original.message, HTTP_CODES[original.getStatus()] ?? 'BAD_REQUEST')
+    const grpc = original as { code?: number; details?: string } | undefined
+
+    if (grpc?.code !== undefined && GRPC_CODES[grpc.code] && grpc.details) {
+      return exposed(error as GraphQLError, grpc.details, GRPC_CODES[grpc.code])
+    }
+
+    const masked = maskUnexpectedError(error, message, isDev) as GraphQLError
+
+    // A GraphQLError of the application's own (or of GraphQL itself, such as a validation error) is not masked
+    if (masked === error) return masked
+
+    const requestId = currentRequestId()
+
+    logger()?.error({ err: original, graphqlPath: pathOf(error) }, 'GraphQL operation failed')
+
+    if (requestId) Object.assign(masked.extensions, { requestId })
+
+    return masked
   }
 
-  const grpc = original as { code?: number; details?: string } | undefined
-
-  if (grpc?.code !== undefined && GRPC_CODES[grpc.code] && grpc.details) {
-    return exposed(error, grpc.details, GRPC_CODES[grpc.code])
-  }
-
-  return maskUnexpectedError(error, message, isDev)
-}
+export const maskError = createMaskError()

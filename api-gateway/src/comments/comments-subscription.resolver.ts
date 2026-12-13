@@ -1,7 +1,6 @@
 import { Inject } from '@nestjs/common'
 import { Args, ID, Resolver, Subscription } from '@nestjs/graphql'
 
-import { PinoLogger } from 'nestjs-pino'
 import { PubSub } from 'graphql-subscriptions'
 
 import { Comment } from './comment.model'
@@ -10,12 +9,8 @@ import { Comment } from './comment.model'
 export class CommentsSubscriptionResolver {
   constructor(
     @Inject('PubSubService')
-    private readonly pubSubService: PubSub,
-
-    private readonly logger: PinoLogger
-  ) {
-    logger.setContext(CommentsSubscriptionResolver.name)
-  }
+    private readonly pubSubService: PubSub
+  ) {}
 
   // `post` is only declared here: the filter reads it from the subscription's variables
   @Subscription(() => Comment, {

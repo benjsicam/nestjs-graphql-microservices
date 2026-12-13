@@ -4,7 +4,6 @@ import { ClientGrpcProxy } from '@nestjs/microservices'
 import { Resolver, Args, Mutation, ID } from '@nestjs/graphql'
 
 import { Metadata } from '@grpc/grpc-js'
-import { PinoLogger } from 'nestjs-pino'
 import { PubSub } from 'graphql-subscriptions'
 
 import { ICommentsService } from './comments.interface'
@@ -22,12 +21,8 @@ export class CommentsMutationResolver implements OnModuleInit {
     private readonly commentsServiceClient: ClientGrpcProxy,
 
     @Inject('PubSubService')
-    private readonly pubSubService: PubSub,
-
-    private readonly logger: PinoLogger
-  ) {
-    logger.setContext(CommentsMutationResolver.name)
-  }
+    private readonly pubSubService: PubSub
+  ) {}
 
   private commentsService: ICommentsService
 

@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 
 import { faker } from '@faker-js/faker'
-import { PinoLogger } from 'nestjs-pino'
 import { RpcException } from '@nestjs/microservices'
 
 import { PrismaService } from '../prisma/prisma.service'
@@ -34,9 +33,7 @@ describe('CommentsService', () => {
       deleteMany: vi.fn()
     }
 
-    const logger = { setContext: vi.fn(), info: vi.fn() } as unknown as PinoLogger
-
-    service = new CommentsService({ comment: delegate } as unknown as PrismaService, logger)
+    service = new CommentsService({ comment: delegate } as unknown as PrismaService)
   })
 
   describe('findMany', () => {

@@ -3,8 +3,6 @@ import { lastValueFrom } from 'rxjs'
 import { ClientGrpcProxy } from '@nestjs/microservices'
 import { Query, Resolver, Args, ID, Int } from '@nestjs/graphql'
 
-import { PinoLogger } from 'nestjs-pino'
-
 import { IUsersService } from './users.interface'
 import { User, UsersConnection } from './user.model'
 import { UserCountArgs, UsersArgs } from './user.args'
@@ -19,12 +17,8 @@ export class UsersQueryResolver implements OnModuleInit {
     @Inject('UsersServiceClient')
     private readonly usersServiceClient: ClientGrpcProxy,
 
-    private readonly queryUtils: QueryUtils,
-
-    private readonly logger: PinoLogger
-  ) {
-    logger.setContext(UsersQueryResolver.name)
-  }
+    private readonly queryUtils: QueryUtils
+  ) {}
 
   private usersService: IUsersService
 

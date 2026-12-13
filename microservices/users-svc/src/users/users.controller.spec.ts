@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi, type Mocked } from 'vitest'
 
 import { faker } from '@faker-js/faker'
-import { PinoLogger } from 'nestjs-pino'
 
 import { UsersController } from './users.controller'
 import { IUsersService } from './users.interface'
@@ -24,9 +23,7 @@ describe('UsersController', () => {
       deleteMany: vi.fn()
     }
 
-    const logger = { setContext: vi.fn(), info: vi.fn() } as unknown as PinoLogger
-
-    controller = new UsersController(service, logger)
+    controller = new UsersController(service)
   })
 
   describe('findMany', () => {

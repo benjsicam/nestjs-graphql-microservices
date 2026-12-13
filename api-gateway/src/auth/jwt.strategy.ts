@@ -4,12 +4,12 @@ import { Injectable, OnModuleInit, Inject } from '@nestjs/common'
 import { lastValueFrom } from 'rxjs'
 import { ClientGrpcProxy } from '@nestjs/microservices'
 
-import { PinoLogger } from 'nestjs-pino'
 import { get } from 'lodash'
 import { Strategy, ExtractJwt } from 'passport-jwt'
 
 import { AuthService } from './auth.service'
 
+import { ifNotFound } from '../graphql/errors'
 import { IUsersService } from '../users/users.interface'
 import { User } from '../users/user.model'
 
@@ -21,9 +21,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') implements On
 
     private readonly configService: ConfigService,
 
-    private readonly authService: AuthService,
-
-    private readonly logger: PinoLogger
+    private readonly authService: AuthService
   ) {
     super({
       secretOrKey: configService.get<string>('JWT_ACCESSTOKEN_SECRET'),
@@ -32,8 +30,6 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') implements On
       algorithms: ['HS256'],
       jwtFromRequest: ExtractJwt.fromExtractors([(req) => get(req, 'cookies.access-token')])
     })
-
-    logger.setContext(JwtStrategy.name)
   }
 
   private usersService: IUsersService
@@ -51,6 +47,6 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') implements On
       this.usersService.findUnique({
         id: payload.sub
       })
-    ).catch(() => null)
+    ).catch(ifNotFound(null))
   }
 }

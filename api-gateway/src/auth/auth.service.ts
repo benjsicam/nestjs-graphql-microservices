@@ -2,7 +2,6 @@ import { randomUUID } from 'crypto'
 
 import { Injectable, Inject } from '@nestjs/common'
 import { JwtService } from '@nestjs/jwt'
-import { PinoLogger } from 'nestjs-pino'
 
 import { RefreshSessions } from './refresh-sessions'
 import { TokenVersions } from './token-versions'
@@ -37,12 +36,8 @@ export class AuthService {
 
     private readonly refreshSessions: RefreshSessions,
 
-    private readonly tokenVersions: TokenVersions,
-
-    private readonly logger: PinoLogger
-  ) {
-    logger.setContext(AuthService.name)
-  }
+    private readonly tokenVersions: TokenVersions
+  ) {}
 
   /** Whether a token's version (its `ver` claim; tokens without one are version 0) is still the account's. */
   async isCurrentVersion(userId: string, version = 0): Promise<boolean> {

@@ -14,6 +14,7 @@ import request from 'supertest'
 import WebSocket from 'ws'
 
 import { RATE_LIMITS } from './auth/rate-limiter'
+import { currentRequestId } from './logging/request-context'
 import { LIMITS, limitRules } from './graphql/limits'
 import { CSRF_HEADER } from './graphql/security'
 import { startApp } from './testing/app'
@@ -222,9 +223,11 @@ describe('API gateway (end to end)', () => {
       const count = vi.spyOn(users, 'count').mockReturnValue(throwError(() => new Error('connect ECONNREFUSED 10.0.0.12:5432')))
 
       try {
-        const { body } = await gql('{ userCount }', {}, cookie)
+        const { body, response } = await gql('{ userCount }', {}, cookie)
+        const requestId = response.headers['x-request-id']
 
-        expect(body.errors).toEqual([{ message: 'Unexpected error.', locations: [{ line: 1, column: 3 }], path: ['userCount'], extensions: { code: 'INTERNAL_SERVER_ERROR' } }])
+        // The request id, which the logged error carries too, but nothing of the error itself
+        expect(body.errors).toEqual([{ message: 'Unexpected error.', locations: [{ line: 1, column: 3 }], path: ['userCount'], extensions: { code: 'INTERNAL_SERVER_ERROR', requestId } }])
       } finally {
         count.mockRestore()
       }
@@ -236,6 +239,78 @@ describe('API gateway (end to end)', () => {
       const missing = await gql('{ post(id: "missing") { id } }', {}, cookie)
 
       expect(missing.body.errors).toEqual([{ message: 'Record not found.', locations: [{ line: 1, column: 3 }], path: ['post'], extensions: { code: 'NOT_FOUND' } }])
+    })
+  })
+
+  describe('request ids and errors', () => {
+    const UNAVAILABLE = () => throwError(() => Object.assign(new Error('14 UNAVAILABLE: No connection established'), { code: 14, details: 'No connection established' }))
+
+    it('answers every request with its id, taking a usable X-Request-Id from the client', async () => {
+      const generated = await api().get('/healthz')
+      const given = await api().get('/healthz').set('x-request-id', 'edge-1234')
+      const unusable = await api().get('/healthz').set('x-request-id', 'not usable')
+
+      expect(generated.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/)
+      expect(given.headers['x-request-id']).toBe('edge-1234')
+      expect(unusable.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/)
+    })
+
+    it('runs the resolvers, and so the calls to the microservices, with the request id', async () => {
+      const { cookie } = await signupAndLogin()
+      const seen: (string | undefined)[] = []
+      const count = users.count.bind(users)
+      const spy = vi.spyOn(users, 'count').mockImplementation((query) => {
+        seen.push(currentRequestId())
+
+        return count(query)
+      })
+
+      try {
+        const { response } = await gql('{ userCount }', {}, cookie, { 'x-request-id': 'edge-1234' })
+
+        expect(response.headers['x-request-id']).toBe('edge-1234')
+        expect(seen).toEqual(['edge-1234'])
+      } finally {
+        spy.mockRestore()
+      }
+    })
+
+    it('does not answer a login while the users service is down as a wrong password', async () => {
+      const findFirst = vi.spyOn(users, 'findFirst').mockImplementation(UNAVAILABLE)
+
+      try {
+        const { body } = await gql('mutation($data: LoginUserInput!) { login(data: $data) { user { id } } }', { data: { email: 'jane@example.com', password: 'correct horse battery' } })
+
+        expect(body.errors).toEqual([expect.objectContaining({ message: 'Unexpected error.', extensions: expect.objectContaining({ code: 'INTERNAL_SERVER_ERROR' }) })])
+      } finally {
+        findFirst.mockRestore()
+      }
+    })
+
+    it('does not answer a request while the users service is down as unauthenticated', async () => {
+      const { cookie } = await signupAndLogin()
+      const findUnique = vi.spyOn(users, 'findUnique').mockImplementation(UNAVAILABLE)
+
+      try {
+        const { body } = await gql('{ userCount }', {}, cookie)
+
+        expect(body.errors).toEqual([expect.objectContaining({ message: 'Unexpected error.', extensions: expect.objectContaining({ code: 'INTERNAL_SERVER_ERROR' }) })])
+      } finally {
+        findUnique.mockRestore()
+      }
+    })
+
+    it('does not answer a token refresh while the users service is down as unauthenticated', async () => {
+      const { cookie } = await signupAndLogin()
+      const findUnique = vi.spyOn(users, 'findUnique').mockImplementation(UNAVAILABLE)
+
+      try {
+        const { body } = await gql('mutation { refreshToken { user { id } } }', {}, cookie)
+
+        expect(body.errors).toEqual([expect.objectContaining({ message: 'Unexpected error.', extensions: expect.objectContaining({ code: 'INTERNAL_SERVER_ERROR' }) })])
+      } finally {
+        findUnique.mockRestore()
+      }
     })
   })
 

@@ -53,7 +53,7 @@ The gateway authenticates with HTTP-only cookies, so it guards against other sit
 - **Email or password change**: revokes every session and every access token of the account at once, on every device, through a per-account token version in Redis that each token carries (`ver` claim) and that every authenticated request checks. The session that made the change gets new cookies and stays signed in.
 - **Rate limits** (in Redis, so shared by every gateway replica): `login` 50 attempts per client address and 10 per account per 15 minutes, `signup` 10 per address per hour, `refreshToken` 120 per address per 15 minutes, and `updateEmail` and `updatePassword` together 10 per account per 15 minutes (both check the current password). The per-account count is for the email as typed, existing or not, so the limit does not reveal which accounts exist, and a successful login clears it. Over a limit, the API answers HTTP 429 with `Retry-After` and `extensions.code` `TOO_MANY_REQUESTS`. Behind a proxy, set `TRUST_PROXY` (a hop count such as `1`, or the proxies' addresses or CIDRs) so that the client's address is taken from `X-Forwarded-For`; otherwise every client shares the proxy's address. Limits are in `api-gateway/src/auth/rate-limiter.ts`.
 - **Limits**: request bodies and WebSocket messages up to 1 MiB; operations up to 1000 tokens, depth 10, 15 aliases and 50 directives; connection pages of 1 to 100 records (25 by default).
-- **Errors**: errors the client caused (bad input, 401/403, records not found or not theirs) are shown with an `extensions.code`; anything else is replaced with `Unexpected error.` and logged.
+- **Errors**: errors the client caused (bad input, 401/403, records not found or not theirs) are shown with an `extensions.code`; anything else is replaced with `Unexpected error.` and the request's id (`extensions.requestId`), and logged in full (see [Logging and errors](#logging-and-errors)).
 - **Production** (`NODE_ENV=production`): no introspection, no field suggestions in errors, no GraphiQL.
 - Security headers on every response (`@fastify/helmet`).
 
@@ -110,6 +110,23 @@ The services use two addresses:
 Migrations bypass the pooler because Prisma Migrate holds a session-level advisory lock and needs one server session for the whole run. Without `DB_DIRECT_HOST`, migrations use `DB_HOST`, which is right when there is no pooler.
 
 The pooled URL needs no `pgbouncer=true`: that flag was for Prisma's old query engine and PgBouncer before 1.21. Prisma 7's `pg` driver adapter sends unnamed statements and qualifies the schema in each query, which transaction pooling handles as-is; PgBouncer also has `max_prepared_statements` set. If the flag is present, the services drop it.
+
+## Logging and errors
+
+Every service logs with [pino](https://getpino.io/) (through [`nestjs-pino`](https://github.com/iamolegga/nestjs-pino)): one JSON object per line on stdout, for Docker or the cluster's log collector, with the level as a word, an ISO timestamp, the service's name, the host and the request id.
+
+| Variable | Values | Default |
+| --- | --- | --- |
+| `LOG_LEVEL` | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent` | `info` |
+| `LOG_FORMAT` | `json`, or `pretty` for a terminal ([`pino-pretty`](https://github.com/pinojs/pino-pretty)) | `pretty` when `NODE_ENV=development`, `json` otherwise |
+| `GRPC_TIMEOUT_MS` (gateway) | Deadline of each call to a microservice, in milliseconds | `10000` |
+
+- **Request ids**: the gateway takes the id from an `X-Request-Id` header (from a proxy in front of it, or the client) when it is usable (up to 128 letters, digits and `._:-`), or makes one, and answers it in the `X-Request-Id` response header. It sends it to the microservices in the `x-request-id` gRPC metadata of every call, so every log line of a request, in every service, carries the same `requestId`. Each subscription operation over WebSocket gets one of its own.
+- **Gateway**: one line per HTTP request once it is answered (method, path without the query string, client address, user agent, status, duration), at `warn` for 4xx and `error` for 5xx; the health probes are not logged. Failed logins (with a hash of the email, never the email), exceeded rate limits (`rateLimit`, `limit`, `windowMs`), reused refresh tokens and failed readiness checks are logged as warnings. With `LOG_LEVEL=debug`, GraphQL Yoga also logs a summary of each operation.
+- **Microservices**: one line per gRPC call (method, status, duration), at `debug` for health checks. Requests and responses are never logged, since they hold personal data.
+- **Redaction**: passwords, tokens, cookies and authorization headers are replaced with `[Redacted]` wherever they appear in a logged object.
+- **Errors**: the microservices answer every error with a gRPC status: query mistakes are `INVALID_ARGUMENT`, and Prisma errors get their own (a missing record `NOT_FOUND`, a duplicate `ALREADY_EXISTS`, a missing related record `FAILED_PRECONDITION`, a write conflict `ABORTED`, an unreachable or overloaded database `UNAVAILABLE`); anything else is `INTERNAL`. Their messages are the services' own, never Prisma's or the database's. The caller's mistakes are logged as warnings, anything else as errors with the stack. The gateway shows the client errors to the client (`BAD_USER_INPUT`, `NOT_FOUND`, `FORBIDDEN`, `CONFLICT`) and masks anything else (see [Security](#security)), logging the original error with its stack and the GraphQL path. A microservice that is down or times out is never mistaken for a wrong password or an invalid token.
+- **Crashes**: an unhandled promise rejection, an uncaught exception or a failure to start is logged at `fatal`, and the process exits with status 1 for Docker or Kubernetes to restart it. On `SIGTERM` the services close their servers and connections before exiting.
 
 ## Health Checks
 
@@ -187,8 +204,8 @@ The root `Makefile` holds the project-wide tasks. Run `make help` to list them. 
 * [x] Add unit tests
 * [x] Add refresh token support
 * [ ] Add request/input data validation
-* [ ] Improve logging
-* [ ] Improve error handling
+* [x] Improve logging
+* [x] Improve error handling
 * [ ] Add DataLoader support
 
 ### Microservices
@@ -197,5 +214,5 @@ The root `Makefile` holds the project-wide tasks. Run `make help` to list them. 
 * [ ] Add caching
 * [x] Add health checks
 * [x] Add unit tests
-* [ ] Improve logging
-* [ ] Improve error handling
+* [x] Improve logging
+* [x] Improve error handling

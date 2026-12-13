@@ -28,6 +28,7 @@ export interface TestApp {
 export const startApp = async (env: Record<string, string> = {}): Promise<TestApp> => {
   Object.assign(process.env, {
     NODE_ENV: 'test',
+    LOG_LEVEL: 'silent',
     JWT_ACCESSTOKEN_SECRET: 'access-secret',
     JWT_REFRESHTOKEN_SECRET: 'refresh-secret',
     JWT_ISSUER: 'application',

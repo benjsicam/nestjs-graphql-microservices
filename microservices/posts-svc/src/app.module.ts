@@ -1,26 +1,12 @@
 import { Module } from '@nestjs/common'
-import { ConfigModule, ConfigService } from '@nestjs/config'
-import { LoggerModule } from 'nestjs-pino'
+import { ConfigModule } from '@nestjs/config'
 
 import { HealthModule } from './health/health.module'
+import { LoggingModule } from './logging/logging.module'
 import { PrismaModule } from './prisma/prisma.module'
 import { PostsModule } from './posts/posts.module'
 
 @Module({
-  imports: [
-    ConfigModule.forRoot(),
-    LoggerModule.forRootAsync({
-      imports: [ConfigModule],
-      useFactory: async (configService: ConfigService) => ({
-        pinoHttp: {
-          transport: configService.get<string>('NODE_ENV') !== 'production' ? { target: 'pino-pretty' } : undefined
-        }
-      }),
-      inject: [ConfigService]
-    }),
-    PrismaModule,
-    HealthModule,
-    PostsModule
-  ]
+  imports: [ConfigModule.forRoot(), LoggingModule, PrismaModule, HealthModule, PostsModule]
 })
 export class AppModule {}

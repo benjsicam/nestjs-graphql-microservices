@@ -1,0 +1,49 @@
+import { hostname } from 'node:os'
+
+import { LoggerOptions, stdTimeFunctions } from 'pino'
+
+import { currentRequestId } from './request-context'
+
+/** The name of the service, in every log line. */
+export const SERVICE_NAME = 'posts-svc'
+
+const LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']
+
+/**
+ * Values that must never reach the logs, wherever they appear in a logged object: passwords and their hashes,
+ * tokens, and the credentials of HTTP requests.
+ */
+export const REDACTED_PATHS = ['password', '*.password', 'currentPassword', '*.currentPassword', 'newPassword', '*.newPassword', 'confirmPassword', '*.confirmPassword', '*.accessToken', '*.refreshToken', '*.token', '*.headers.authorization', '*.headers.cookie', '*.headers["set-cookie"]']
+
+export type Env = Record<string, string | undefined>
+
+/** LOG_LEVEL, if it is one of pino's levels, or "info". */
+export const logLevel = (env: Env): string => {
+  const level = env.LOG_LEVEL?.trim().toLowerCase()
+
+  return level && LEVELS.includes(level) ? level : 'info'
+}
+
+/** Human-readable logs for a developer's terminal (LOG_FORMAT=pretty, the default in development); JSON otherwise. */
+export const isPretty = (env: Env): boolean => (env.LOG_FORMAT ? env.LOG_FORMAT === 'pretty' : env.NODE_ENV === 'development')
+
+/**
+ * The options of the service's logger: one JSON object per line on stdout, for the platform to collect, with the
+ * level as a word, an ISO timestamp, the service's name, and the id of the request being handled.
+ */
+export const loggerOptions = (env: Env): LoggerOptions => ({
+  level: logLevel(env),
+  base: { service: SERVICE_NAME, hostname: hostname(), pid: process.pid },
+  timestamp: stdTimeFunctions.isoTime,
+  redact: { paths: REDACTED_PATHS, censor: '[Redacted]' },
+  // Unless the logger has it already (a child bound to the request)
+  mixin: (_object, _level, logger) => {
+    const requestId = currentRequestId()
+
+    return requestId && !('requestId' in logger.bindings()) ? { requestId } : {}
+  },
+  ...(isPretty(env)
+    ? { transport: { target: 'pino-pretty', options: { singleLine: true } } }
+    : // pino-pretty reads levels as numbers, so only JSON gets them as words
+      { formatters: { level: (label: string) => ({ level: label }) } })
+})

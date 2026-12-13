@@ -5,8 +5,8 @@ import { Observable } from 'rxjs'
 import { toRpcError } from './rpc-errors'
 
 /**
- * Turns query errors (bad operators, bad cursors, invalid Prisma arguments)
- * into INVALID_ARGUMENT instead of UNKNOWN.
+ * Answers every error with a gRPC status (see toRpcError) instead of UNKNOWN, and with a message that tells nothing
+ * of the service's internals.
  */
 @Catch()
 export class RpcExceptionFilter extends BaseRpcExceptionFilter {

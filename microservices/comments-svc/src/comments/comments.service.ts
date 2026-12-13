@@ -1,4 +1,3 @@
-import { PinoLogger } from 'nestjs-pino'
 import { Injectable } from '@nestjs/common'
 
 import { Prisma } from '../generated/prisma/client'
@@ -19,71 +18,34 @@ const pickWritable = (data: CommentDto): Record<string, any> => Object.fromEntri
 
 @Injectable()
 export class CommentsService implements ICommentsService {
-  constructor(
-    private readonly prisma: PrismaService,
-    private readonly logger: PinoLogger
-  ) {
-    logger.setContext(CommentsService.name)
-  }
+  constructor(private readonly prisma: PrismaService) {}
 
   async findMany(args: IFindManyArgs<Prisma.CommentWhereInput> = {}): Promise<IConnection<CommentDto>> {
-    this.logger.info('CommentsService#findMany.call %o', args)
-
     const { edges, pageInfo } = await paginate(this.prisma.comment, args)
 
-    const result: IConnection<CommentDto> = {
+    return {
       pageInfo,
       edges: edges.map(({ node, cursor }) => ({ node: serialize(node), cursor }))
     }
-
-    this.logger.info('CommentsService#findMany.result %o', result)
-
-    return result
   }
 
   async findUnique(id: string): Promise<CommentDto | null> {
-    this.logger.info('CommentsService#findUnique.call %o', id)
-
-    const result = serialize(await this.prisma.comment.findUnique({ where: { id } }))
-
-    this.logger.info('CommentsService#findUnique.result %o', result)
-
-    return result
+    return serialize(await this.prisma.comment.findUnique({ where: { id } }))
   }
 
   async findFirst({ where, select }: IFindFirstArgs<Prisma.CommentWhereInput> = {}): Promise<CommentDto | null> {
-    this.logger.info('CommentsService#findFirst.call %o', { where, select })
-
-    const result = serialize(await this.prisma.comment.findFirst({ where, select }))
-
-    this.logger.info('CommentsService#findFirst.result %o', result)
-
-    return result
+    return serialize(await this.prisma.comment.findFirst({ where, select }))
   }
 
   async count({ where }: IWhereArgs<Prisma.CommentWhereInput> = {}): Promise<number> {
-    this.logger.info('CommentsService#count.call %o', where)
-
-    const result: number = await this.prisma.comment.count({ where })
-
-    this.logger.info('CommentsService#count.result %o', result)
-
-    return result
+    return this.prisma.comment.count({ where })
   }
 
   async create(comment: CommentDto): Promise<CommentDto> {
-    this.logger.info('CommentsService#create.call %o', comment)
-
-    const result = serialize(await this.prisma.comment.create({ data: pickWritable(comment) as Prisma.CommentCreateInput }))
-
-    this.logger.info('CommentsService#create.result %o', result)
-
-    return result
+    return serialize(await this.prisma.comment.create({ data: pickWritable(comment) as Prisma.CommentCreateInput }))
   }
 
   async update(id: string, comment: CommentDto): Promise<CommentDto> {
-    this.logger.info('CommentsService#update.call %o', comment)
-
     const record = await this.prisma.comment.findUnique({ where: { id }, select: { id: true } })
 
     if (!record) throw notFound()
@@ -95,17 +57,11 @@ export class CommentsService implements ICommentsService {
       })
     )
 
-    this.logger.info('CommentsService#update.result %o', result)
-
     return result
   }
 
   async deleteMany({ where }: IWhereArgs<Prisma.CommentWhereInput>): Promise<number> {
-    this.logger.info('CommentsService#deleteMany.call %o', where)
-
     const { count } = await this.prisma.comment.deleteMany({ where: requireWhere(where) })
-
-    this.logger.info('CommentsService#deleteMany.result %o', count)
 
     return count
   }

@@ -8,12 +8,12 @@ import Redis from 'ioredis'
 import { CacheModule } from './cache.module'
 
 describe('CacheModule', () => {
-  let redis: EventEmitter & { connect: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn> }
+  let redis: EventEmitter & { connect: ReturnType<typeof vi.fn>; quit: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn> }
   let logger: { setContext: ReturnType<typeof vi.fn>; warn: ReturnType<typeof vi.fn>; info: ReturnType<typeof vi.fn> }
   let module: CacheModule
 
   beforeEach(() => {
-    redis = Object.assign(new EventEmitter(), { connect: vi.fn().mockRejectedValue(new Error('ECONNREFUSED')), disconnect: vi.fn() })
+    redis = Object.assign(new EventEmitter(), { connect: vi.fn().mockRejectedValue(new Error('ECONNREFUSED')), quit: vi.fn(), disconnect: vi.fn() })
     logger = { setContext: vi.fn(), warn: vi.fn(), info: vi.fn() }
     module = new CacheModule(redis as unknown as Redis, logger as unknown as PinoLogger)
   })
@@ -40,8 +40,19 @@ describe('CacheModule', () => {
     expect(logger.info).toHaveBeenCalledWith('Cache available again')
   })
 
-  it('disconnects on shutdown', () => {
-    module.onApplicationShutdown()
+  it('quits on shutdown, after the answers to the commands already sent', async () => {
+    redis.quit.mockResolvedValue('OK')
+
+    await module.onApplicationShutdown()
+
+    expect(redis.quit).toHaveBeenCalled()
+    expect(redis.disconnect).not.toHaveBeenCalled()
+  })
+
+  it('closes the connection on shutdown when QUIT fails', async () => {
+    redis.quit.mockRejectedValue(new Error('Connection is closed.'))
+
+    await module.onApplicationShutdown()
 
     expect(redis.disconnect).toHaveBeenCalled()
   })

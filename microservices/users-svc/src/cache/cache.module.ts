@@ -62,8 +62,8 @@ export class CacheModule implements OnModuleInit, OnApplicationShutdown {
     this.redis.connect().catch(() => undefined)
   }
 
-  // After the gRPC server has closed, so that calls still in flight can finish
-  onApplicationShutdown(): void {
-    this.redis.disconnect()
+  // QUIT, rather than closing the socket, lets the commands already sent get their answers
+  async onApplicationShutdown(): Promise<void> {
+    await this.redis.quit().catch(() => this.redis.disconnect())
   }
 }

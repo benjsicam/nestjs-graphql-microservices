@@ -11,10 +11,12 @@ export const CACHE_REDIS = 'CacheRedisClient'
 export const DEFAULT_TTL_SECONDS = 300
 
 /**
- * How long, after a write starts, the written records are not cached again: longer than a read of the database can
- * take, so that a read that started before the write cannot cache what it read once the write is done.
+ * How long, after a write starts and again once it ends, the written records are not cached again: longer than a
+ * write or a read of the database can take (PgBouncer queues a query for 30 seconds at most), so that a read that
+ * started before the write cannot cache what it read once the write is done, even if the renewal after the write
+ * fails.
  */
-export const WRITE_GUARD_MS = 10_000
+export const WRITE_GUARD_MS = 60_000
 
 // Marks a record that is being written. Never a cached record, which is a JSON object.
 const WRITE_GUARD = ''

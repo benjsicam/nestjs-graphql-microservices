@@ -4,11 +4,12 @@ import { Args, ID, Resolver, Subscription } from '@nestjs/graphql'
 import { PubSub } from 'graphql-subscriptions'
 
 import { Comment } from './comment.model'
+import { PUB_SUB_SERVICE } from '../commons/commons.module'
 
 @Resolver(() => Comment)
 export class CommentsSubscriptionResolver {
   constructor(
-    @Inject('PubSubService')
+    @Inject(PUB_SUB_SERVICE)
     private readonly pubSubService: PubSub
   ) {}
 

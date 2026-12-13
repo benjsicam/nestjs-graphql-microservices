@@ -4,11 +4,13 @@ import { ConfigModule, ConfigService } from '@nestjs/config'
 import Redis, { RedisOptions } from 'ioredis'
 import { RedisPubSub } from 'graphql-redis-subscriptions'
 
+export const PUB_SUB_SERVICE = 'PubSubService'
+
 @Module({
   imports: [ConfigModule],
   providers: [
     {
-      provide: 'PubSubService',
+      provide: PUB_SUB_SERVICE,
       useFactory: async (configService: ConfigService): Promise<RedisPubSub> => {
         const redisOptions: RedisOptions = {
           host: configService.get<string>('REDIS_HOST'),
@@ -26,6 +28,6 @@ import { RedisPubSub } from 'graphql-redis-subscriptions'
       inject: [ConfigService]
     }
   ],
-  exports: ['PubSubService']
+  exports: [PUB_SUB_SERVICE]
 })
 export class CommonsModule {}

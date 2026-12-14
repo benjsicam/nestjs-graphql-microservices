@@ -18,7 +18,7 @@ import { IUsersService } from '../users/users.interface'
 import { User, UserPayload } from '../users/user.model'
 import { SignupUserInput, LoginUserInput, ForgotPasswordInput, ResetPasswordInput } from '../users/user.inputs'
 
-import { ifNotFound, userInputError, ERROR_MESSAGES } from '../graphql/errors'
+import { ifAlreadyExists, ifNotFound, userInputError, ERROR_MESSAGES } from '../graphql/errors'
 import { Mailer } from '../mailer/mailer'
 import { PasswordUtils } from '../utils/password.utils'
 import { USERS_SERVICE_CLIENT, USERS_SERVICE } from '../users/users.constants'
@@ -65,12 +65,13 @@ export class AuthResolver implements OnModuleInit {
 
     if (count >= 1) throw userInputError(ERROR_MESSAGES.EMAIL_TAKEN)
 
+    // The users service's unique index on email refuses a signup that raced another for the same email
     const user: User = await lastValueFrom(
       this.usersService.create({
         ...data,
         password: await this.passwordUtils.hash(data.password)
       })
-    )
+    ).catch(ifAlreadyExists(userInputError(ERROR_MESSAGES.EMAIL_TAKEN)))
 
     void this.mailer.send('welcome', user.email, { name: user.name })
 
@@ -90,10 +91,10 @@ export class AuthResolver implements OnModuleInit {
       ['loginFailuresPerAccount', account]
     ]
 
-    // Checked before the account is looked up, and the same for every email, known or not. Only failed attempts count
-    // against the account, so that a correct password is not turned away for logins that worked
-    await this.rateLimiter.consume(['loginPerIp', ip])
-    await this.rateLimiter.check(...failures)
+    // Counted before the account is looked up, and the same for every email, known or not, in one atomic step per
+    // limit, so that parallel attempts cannot all slip under a limit. Each attempt counts as a failure until its
+    // password proves right: a login that works then clears the account's counts, so only failures add up
+    await this.rateLimiter.consume(['loginPerIp', ip], ...failures)
 
     // An unknown email gets the same answer, after the same work, as a wrong password, so that neither the message
     // nor the response time tells whether an account exists
@@ -103,18 +104,19 @@ export class AuthResolver implements OnModuleInit {
       })
     ).catch(ifNotFound(undefined))
 
+    // Read before the password is checked: a reset that changes the password after the lookup revokes this version
+    const version = isEmpty(user) ? undefined : await this.authService.tokenVersion(user.id)
     const isSame: boolean = await this.passwordUtils.compare(data.password, isEmpty(user) ? await this.passwordUtils.dummyHash() : user.password)
 
     if (isEmpty(user) || !isSame) {
       // The account key (a hash of the email) ties failures together without keeping the email in the logs
       this.logger.warn({ account }, 'Login failed')
-      await this.rateLimiter.record(...failures)
       throw userInputError(ERROR_MESSAGES.LOGIN_FAILED)
     }
 
     await Promise.all(failures.map(([name, key]) => this.rateLimiter.reset(name, key)))
 
-    const { accessToken, refreshToken } = await this.authService.startSession(user)
+    const { accessToken, refreshToken } = await this.authService.startSession(user, version)
 
     this.authCookies.set(res, accessToken, refreshToken)
 
@@ -182,6 +184,9 @@ export class AuthResolver implements OnModuleInit {
     // Before the token is used up, so that a typo does not cost the user their link
     if (data.newPassword !== data.confirmPassword) throw userInputError(ERROR_MESSAGES.RESET_PASSWORD_FAILED)
 
+    // Also before the token is used up, and before anyone is signed out: a password that is too short changes nothing
+    const passwordHash = await this.passwordUtils.hash(data.newPassword)
+
     const invalidLink = userInputError(ERROR_MESSAGES.INVALID_RESET_LINK)
     const claim = await this.passwordResets.consume(data.token)
 
@@ -195,22 +200,20 @@ export class AuthResolver implements OnModuleInit {
       // was, rather than changing while stolen sessions carry on
       await this.authService.revokeSessions(userId)
 
-      user = await lastValueFrom(
-        this.usersService.update({
-          id: userId,
-          data: {
-            password: await this.passwordUtils.hash(data.newPassword)
-          }
-        })
-      ).catch(ifNotFound(undefined))
+      user = await lastValueFrom(this.usersService.update({ id: userId, data: { password: passwordHash } })).catch(ifNotFound(undefined))
     } catch (error) {
-      // The password did not change: the link works again, for the rest of its time, so that the user can retry
+      // The password did not change: the link works again, until its deadline, so that the user can retry
       await claim.restore().catch((restoreError: unknown) => this.logger.error({ err: restoreError }, 'Failed to restore a password reset link'))
       throw error
     }
 
+    await claim.discard().catch((discardError: unknown) => this.logger.error({ err: discardError }, 'Failed to discard a used password reset link'))
+
     // The account was deleted since the link was sent
     if (!user) throw invalidLink
+
+    // And again once it has: a login that checked the old password while it was changing gets no lasting session
+    await this.authService.revokeSessions(userId)
 
     // Whoever locked the account out with wrong passwords no longer stops its owner from logging in
     const account = accountKey(user.email)

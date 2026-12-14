@@ -12,8 +12,15 @@ import { PostsArgs } from '../posts/post.args'
 
 import { QueryUtils } from '../utils/query.utils'
 
-/** The signed-in user of an operation, once an auth guard has found them (none on public operations without a token). */
-const viewerOf = (context: object): { id: string } | undefined => get(context, ['req', 'user'])
+/**
+ * The signed-in user of an operation, once an auth guard has found them (none on public operations without a token):
+ * the user itself, or the user of a refresh session (refreshToken).
+ */
+const viewerOf = (context: object): { id: string } | undefined => {
+  const found = get(context, ['req', 'user'])
+
+  return found?.session ? found.user : found
+}
 
 @Resolver(() => User)
 export class UsersTypeResolver {

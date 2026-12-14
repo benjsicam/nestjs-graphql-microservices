@@ -57,9 +57,18 @@ export class AuthService {
     )
   }
 
-  /** Starts a session, at login, and returns its tokens. */
-  async startSession(user: User): Promise<SessionTokens> {
-    return this.startSessionAt(user, await this.tokenVersions.current(user.id))
+  /**
+   * Starts a session, at login, and returns its tokens: under `version`, the account's token version read before its
+   * password was checked, so that a password reset that changes the password meanwhile, and then revokes, revokes
+   * this session too.
+   */
+  async startSession(user: User, version?: number): Promise<SessionTokens> {
+    return this.startSessionAt(user, version ?? (await this.tokenVersions.current(user.id)))
+  }
+
+  /** The account's current token version, which startSession can start a session under. */
+  async tokenVersion(userId: string): Promise<number> {
+    return this.tokenVersions.current(userId)
   }
 
   /**

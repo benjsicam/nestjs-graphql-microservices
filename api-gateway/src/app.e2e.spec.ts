@@ -9,7 +9,7 @@ import { NestFastifyApplication } from '@nestjs/platform-fastify'
 import { Kind, NoUnusedFragmentsRule, parse, print, specifiedRules, validate } from 'graphql'
 import { createClient, Client } from 'graphql-ws'
 import Redis from 'ioredis'
-import { NEVER, of, throwError } from 'rxjs'
+import { NEVER, from, lastValueFrom, of, throwError } from 'rxjs'
 import request from 'supertest'
 import WebSocket from 'ws'
 
@@ -362,6 +362,12 @@ describe('API gateway (end to end)', () => {
 
     const clearedCookies = [expect.stringMatching(/^access-token=; Max-Age=0;/), expect.stringMatching(/^refresh-token=; Max-Age=0;/)]
 
+    it("shows the user their own email in a refresh's payload", async () => {
+      const { cookie } = await signupAndLogin()
+
+      expect((await gql('mutation { refreshToken { user { email } } }', {}, cookie)).body.data.refreshToken.user.email).toBe('jane@example.com')
+    })
+
     it('refreshes tokens with the refresh cookie, which then gives a new refresh token', async () => {
       const { user, cookie } = await signupAndLogin()
 
@@ -501,6 +507,16 @@ describe('API gateway (end to end)', () => {
       expect(body.errors[0].message).toBe('Email taken')
     })
 
+    it('rejects the second of two signups that raced for one email, which the database refuses', async () => {
+      // As if both had found the email free: the users service's unique index refuses the second
+      vi.spyOn(users, 'count').mockReturnValueOnce(of({ count: 0 }))
+      vi.spyOn(users, 'create').mockReturnValueOnce(throwError(() => Object.assign(new Error('6 ALREADY_EXISTS: Record already exists.'), { code: 6, details: 'Record already exists.' })))
+
+      const { body } = await gql('mutation($data: SignupUserInput!) { signup(data: $data) { user { id } } }', { data: { name: 'Jane', email: 'jane@example.com', password: 'correct horse battery' } })
+
+      expect(body.errors[0]).toEqual(expect.objectContaining({ message: 'Email taken', extensions: { code: 'BAD_USER_INPUT' } }))
+    })
+
     it.each([
       ['an unknown email', 'nobody@example.com', 'whatever password'],
       ['a wrong password', 'jane@example.com', 'wrong password']
@@ -600,6 +616,16 @@ describe('API gateway (end to end)', () => {
       }
 
       expect((await login('jane@example.com', 'wrong password', '10.0.4.1')).body.errors[0].message).toBe('Unable to login')
+    })
+
+    it('holds the failure limit for parallel attempts too', async () => {
+      await signupAndLogin()
+
+      const { limit } = RATE_LIMITS.loginFailuresPerAccountAndIp
+      const results = await Promise.all(Array.from({ length: limit + 5 }, () => login('jane@example.com', 'wrong password', '10.0.8.1')))
+
+      expect(results.filter(({ response }) => response.status === 429)).toHaveLength(5)
+      expect(results.filter(({ body }) => body.errors?.[0].message === 'Unable to login')).toHaveLength(limit)
     })
 
     it("clears an account's failed attempts when it logs in", async () => {
@@ -979,6 +1005,37 @@ describe('API gateway (end to end)', () => {
 
         expect((await reset(token, 'brand new password', 'brand new pasword')).body.errors[0].message).toBe('Error resetting password. Kindly check your passwords.')
         expect((await reset(token)).body).toEqual({ data: { resetPassword: true } })
+      })
+
+      it('signs no one out, and keeps the link, for a new password that is too short', async () => {
+        const { cookie } = await signupAndLogin()
+        const token = await forgotPassword()
+
+        expect((await reset(token, 'short', 'short')).body.errors[0].message).toBe('Password must be at least 8 characters.')
+        expect((await gql('{ me { id } }', {}, cookie)).body.errors).toBeUndefined()
+        expect((await reset(token)).body).toEqual({ data: { resetPassword: true } })
+      })
+
+      it('leaves no session to a login that checked the old password while the reset changed it', async () => {
+        await signupAndLogin()
+
+        const token = await forgotPassword()
+        const update = users.update.bind(users)
+        let racing: Awaited<ReturnType<typeof login>> | undefined
+
+        vi.spyOn(users, 'update').mockImplementationOnce((query) =>
+          from(
+            (async () => {
+              racing = await login('jane@example.com', 'correct horse battery')
+
+              return lastValueFrom(update(query))
+            })()
+          )
+        )
+
+        expect((await reset(token)).body).toEqual({ data: { resetPassword: true } })
+        expect(racing?.body.errors).toBeUndefined()
+        expect((await gql('{ me { id } }', {}, cookieHeader(racing?.cookies ?? []))).body.errors[0].extensions.code).toBe('UNAUTHENTICATED')
       })
 
       it('keeps the link usable when the password could not be saved', async () => {

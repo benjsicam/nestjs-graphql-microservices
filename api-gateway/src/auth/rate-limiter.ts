@@ -20,8 +20,9 @@ const MINUTE = 60 * 1000
 
 /**
  * The limits of the auth mutations. They are counted in Redis, so they hold across every gateway replica.
- * - login: every attempt per client IP, against password spraying. Failed attempts only, per account (the email as
- *   typed, known or not) and client IP, against guessing one account's password; and per account from every IP, at a
+ * - login: every attempt per client IP, against password spraying. Failed attempts only (each attempt counts until its
+ *   password proves right, and a login that works clears the counts), per account (the email as typed, known or not)
+ *   and client IP, against guessing one account's password; and per account from every IP, at a
  *   higher limit, against guessing it from many IPs. Someone else's wrong passwords then lock the owner out only
  *   after the higher limit, not after the lower one. A successful login clears its account's counts.
  * - signup: per client IP, against mass account creation and probing for taken emails.
@@ -53,11 +54,6 @@ if count == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[1]) end
 return { count, redis.call('PTTL', KEYS[1]) }
 `
 
-// Reads a count, and the time left in its window, without counting
-const PEEK = `
-return { tonumber(redis.call('GET', KEYS[1]) or '0'), redis.call('PTTL', KEYS[1]) }
-`
-
 /** A key for an account that does not keep the email itself in Redis. Emails differing only in case share it. */
 export const accountKey = (email: string): string => createHash('sha256').update(email.trim().toLowerCase()).digest('base64url')
 
@@ -81,29 +77,12 @@ export class RateLimiter {
 
   /** Counts a request against each of the limits (name and key), and throws if any of them is exceeded. */
   async consume(...hits: [RateLimitName, string][]): Promise<void> {
-    await this.throwIfOver(hits, HIT, (count, limit) => count > limit)
-  }
-
-  /**
-   * Throws if any of the limits is already used up, without counting this request: for limits that only count
-   * failures, which the caller records with record once it knows the request failed.
-   */
-  async check(...hits: [RateLimitName, string][]): Promise<void> {
-    await this.throwIfOver(hits, PEEK, (count, limit) => count >= limit)
-  }
-
-  /** Counts a request against each of the limits, without throwing. */
-  async record(...hits: [RateLimitName, string][]): Promise<void> {
-    await Promise.all(hits.map(([name, key]) => this.redis.eval(HIT, 1, this.key(name, key), RATE_LIMITS[name].windowMs)))
-  }
-
-  private async throwIfOver(hits: [RateLimitName, string][], script: string, isOver: (count: number, limit: number) => boolean): Promise<void> {
     const results = await Promise.all(
       hits.map(async ([name, key]) => {
         const { limit, windowMs } = RATE_LIMITS[name]
-        const [count, ttl] = (await this.redis.eval(script, 1, this.key(name, key), windowMs)) as [number, number]
+        const [count, ttl] = (await this.redis.eval(HIT, 1, this.key(name, key), windowMs)) as [number, number]
 
-        if (!isOver(count, limit)) return 0
+        if (count <= limit) return 0
 
         // The key is a client address or a hashed email or an account id, which tells nothing more than the name
         this.logger.warn({ rateLimit: name, limit, windowMs }, 'Rate limit exceeded')

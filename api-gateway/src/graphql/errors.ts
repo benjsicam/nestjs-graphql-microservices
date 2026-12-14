@@ -64,6 +64,19 @@ export const notFoundError = (): GraphQLError => new GraphQLError(ERROR_MESSAGES
 export const isNotFound = (error: unknown): boolean => (error as { code?: number } | undefined)?.code === status.NOT_FOUND
 
 /**
+ * For a write that a unique field may refuse (ALREADY_EXISTS, from the database's unique index): turns that refusal into
+ * `error`, and lets any other error through. The check before the write answers most requests; this answers the ones
+ * that raced it.
+ */
+export const ifAlreadyExists =
+  (replacement: GraphQLError) =>
+  (error: unknown): never => {
+    if ((error as { code?: number } | undefined)?.code === status.ALREADY_EXISTS) throw replacement
+
+    throw error
+  }
+
+/**
  * For a call whose record may not exist: turns the microservice's NOT_FOUND into `value`, and lets any other error
  * (the microservice is down, times out, fails) through, to be logged and answered as an unexpected error.
  */

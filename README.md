@@ -6,7 +6,7 @@ This project is a [monorepo](https://gomonorepo.org/) containing a [GraphQL](htt
 
 When creating GraphQL APIs, one must understand what [Graph Theory](https://en.wikipedia.org/wiki/Graph_theory) and Graph Data Modelling are. One must also [think in graphs](https://graphql.org/learn/thinking-in-graphs/) as per the GraphQL specification recommends. A diagram of the graph data model is shown below.
 
-![Graph Model](https://raw.githubusercontent.com/benjsicam/nestjs-graphql-microservices/master/docs/img/graph-model.png)
+![Graph Model](https://raw.githubusercontent.com/benjsicam/full-stack-react-nestjs-graphql-microservices/master/docs/img/graph-model.png)
 
 ### Explanation
 
@@ -22,7 +22,7 @@ The GraphQL API acts as a gateway/proxy for the different microservices it expos
 
 A diagram of the architecture is shown below.
 
-![Architecture Diagram](https://raw.githubusercontent.com/benjsicam/nestjs-graphql-microservices/master/docs/img/archi-diagram.png)
+![Architecture Diagram](https://raw.githubusercontent.com/benjsicam/full-stack-react-nestjs-graphql-microservices/master/docs/img/archi-diagram.png)
 
 This architecture implements the following Microservice Design Patterns:
 
@@ -214,7 +214,7 @@ Deployment is done with containers in mind. A Docker Compose file along with Doc
 
 The [Deploy workflow](.github/workflows/deploy.yml) starts when CI passes on `master` (or by hand from the Actions tab, for the tip of `master`):
 
-1. It builds the six images and pushes them to GitHub Container Registry as `ghcr.io/benjsicam/nestjs-graphql-microservices/<service>`, tagged with the full commit SHA and `latest`, with signed build provenance (`gh attestation verify oci://<image>:<sha> -R benjsicam/nestjs-graphql-microservices`).
+1. It builds the six images and pushes them to GitHub Container Registry as `ghcr.io/benjsicam/full-stack-react-nestjs-graphql-microservices/<service>`, tagged with the full commit SHA and `latest`, with signed build provenance (`gh attestation verify oci://<image>:<sha> -R benjsicam/full-stack-react-nestjs-graphql-microservices`).
 2. It deploys to the `dev`, then `staging`, then `prod` [GitHub Environment](https://docs.github.com/actions/deployment/targeting-different-environments/using-environments-for-deployment): for each it [writes the secret files, pins every image to the commit and applies the Kustomize overlay](.github/workflows/deploy-environment.yml) (namespaces `dev`, `stg` and `prod`), then waits for every Deployment to roll out.
 
 One-time setup in the repository's **Settings**:

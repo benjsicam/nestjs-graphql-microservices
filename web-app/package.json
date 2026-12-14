@@ -16,6 +16,9 @@
     "test:coverage": "vitest run --coverage",
     "codegen": "graphql-codegen --config codegen.ts"
   },
+  "overrides": {
+    "minimatch": "^11.0.13"
+  },
   "repository": {
     "type": "git",
     "url": "git+ssh://git@github.com:benjsicam/full-stack-react-nestjs-graphql-microservices.git"
@@ -23,32 +26,32 @@
   "author": "Benj Sicam <benjsicam@gmail.com> (https://github.com/benjsicam)",
   "license": "MIT",
   "engines": {
-    "node": ">=24.9"
+    "node": ">=26"
   },
   "dependencies": {
     "@fontsource-variable/literata": "^5.3.1",
     "@fontsource-variable/public-sans": "^5.3.1",
     "@tanstack/react-query": "^5.108.7",
-    "graphql": "^16.15.0",
+    "graphql": "^17.1.0",
     "graphql-ws": "^6.5.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router": "^8.5.4"
   },
   "devDependencies": {
-    "@eslint/js": "^9.39.5",
+    "@eslint/js": "^10.0.1",
     "@graphql-codegen/cli": "^8.0.0",
     "@graphql-codegen/client-preset": "^7.0.1",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.15",
-    "@types/node": "^24.19.5",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "@vitest/coverage-v8": "^5.1.2",
     "@vitest/eslint-plugin": "^1.6.28",
-    "eslint": "^9.39.5",
+    "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-prettier": "^5.5.7",
     "eslint-plugin-react-hooks": "^7.1.1",

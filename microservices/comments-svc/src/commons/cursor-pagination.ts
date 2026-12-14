@@ -62,7 +62,7 @@ export async function paginate<T extends { id: string }>(delegate: IPaginationDe
   const query: Record<string, any> = { where, select, orderBy }
 
   let records: T[]
-  let hasNextPage = false
+  let hasNextPage: boolean
   let hasPreviousPage = false
 
   if (after) {

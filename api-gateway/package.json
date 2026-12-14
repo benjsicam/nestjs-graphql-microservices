@@ -40,14 +40,14 @@
     "@nestjs/platform-fastify": "^12.6.3",
     "bcryptjs": "^3.0.3",
     "dataloader": "^2.2.3",
-    "fastify": "^5.12.8",
-    "graphql": "^16.15.0",
+    "fastify": "^5.12.9",
+    "graphql": "^17.1.0",
     "graphql-redis-subscriptions": "^2.7.0",
     "graphql-scalars": "^2.0.1",
     "graphql-subscriptions": "^3.1.0",
     "graphql-ws": "^6.5.0",
     "graphql-yoga": "^6.2.0",
-    "ioredis": "^5.11.1",
+    "ioredis": "^6.1.1",
     "lodash": "^4.18.1",
     "nestjs-pino": "^5.3.2",
     "passport": "^0.7.0",
@@ -60,8 +60,8 @@
     "ws": "^8.23.2"
   },
   "devDependencies": {
-    "@eslint/js": "^9.39.5",
-    "@faker-js/faker": "^9.9.0",
+    "@eslint/js": "^10.0.1",
+    "@faker-js/faker": "^10.6.0",
     "@nestjs/cli": "^12.0.15",
     "@nestjs/schematics": "^12.0.17",
     "@nestjs/testing": "^12.6.3",
@@ -69,26 +69,53 @@
     "@swc/core": "^1.16.30",
     "@types/ioredis-mock": "^8.2.9",
     "@types/lodash": "^4.17.28",
-    "@types/node": "^24.19.4",
+    "@types/node": "^26.6.12",
     "@types/passport-jwt": "^4.0.2",
     "@types/supertest": "^7.2.1",
     "@types/ws": "^8.18.2",
     "@vitest/coverage-v8": "^5.1.2",
     "@vitest/eslint-plugin": "^1.6.28",
     "cpy-cli": "^7.0.0",
-    "eslint": "^9.39.5",
-    "eslint-config-prettier": "^10.1.9",
-    "eslint-plugin-import": "^2.32.0",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-import-x": "^4.20.1",
     "eslint-plugin-prettier": "^5.5.7",
     "globals": "^17.15.0",
     "ioredis-mock": "^9.0.0",
-    "prettier": "^3.6.2",
-    "rimraf": "^6.1.4",
+    "prettier": "^3.10.2",
+    "rimraf": "^6.1.5",
     "supertest": "^7.3.2",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.75.0",
     "unplugin-swc": "^2.0.0",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "@escape.tech/graphql-armor-block-field-suggestions": {
+      "graphql": "$graphql"
+    },
+    "@escape.tech/graphql-armor-max-aliases": {
+      "graphql": "$graphql"
+    },
+    "@escape.tech/graphql-armor-max-depth": {
+      "graphql": "$graphql"
+    },
+    "@escape.tech/graphql-armor-max-directives": {
+      "graphql": "$graphql"
+    },
+    "@escape.tech/graphql-armor-max-tokens": {
+      "graphql": "$graphql"
+    },
+    "@escape.tech/graphql-armor-types": {
+      "graphql": "$graphql"
+    },
+    "@nestjs/platform-fastify": {
+      "fastify": "$fastify"
+    },
+    "graphql-redis-subscriptions": {
+      "ioredis": "$ioredis"
+    },
+    "minimatch": "^11.0.13"
   },
   "repository": {
     "type": "git",
@@ -106,6 +133,6 @@
   },
   "homepage": "https://github.com/benjsicam/full-stack-react-nestjs-graphql-microservices#readme",
   "engines": {
-    "node": ">=24.9"
+    "node": ">=26"
   }
 }

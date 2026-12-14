@@ -24,7 +24,7 @@ permissions:
 
 env:
   KUSTOMIZE_VERSION: v5.8.3
-  KUBECTL_VERSION: v1.35.12
+  KUBECTL_VERSION: v1.37.4
   ROLLOUT_TIMEOUT: 10m
 
 jobs:

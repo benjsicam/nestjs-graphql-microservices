@@ -6,7 +6,7 @@ kind: Kustomization
 
 labels:
   - pairs:
-      app.kubernetes.io/part-of: nestjs-graphql-microservices
+      app.kubernetes.io/part-of: full-stack-react-nestjs-graphql-microservices
       app.kubernetes.io/managed-by: kustomize
     includeSelectors: false
     includeTemplates: true

@@ -18,7 +18,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+ssh://git@github.com:benjsicam/nestjs-graphql-microservices.git"
+    "url": "git+ssh://git@github.com:benjsicam/full-stack-react-nestjs-graphql-microservices.git"
   },
   "author": "Benj Sicam <benjsicam@gmail.com> (https://github.com/benjsicam)",
   "license": "MIT",

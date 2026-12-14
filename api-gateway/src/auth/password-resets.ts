@@ -30,11 +30,25 @@ export const passwordResetUrl = (value?: string): URL => {
   return url
 }
 
-// Uses up a token: deletes the account's reset key if it holds the token's hash, and says whether it did
+// Uses up a token: deletes the account's reset key if it holds the token's hash, and returns the time it had left
+// (in milliseconds), or 0 if it did not hold it
 const CONSUME = `
-if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end
-return 0
+if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+local ttl = redis.call('PTTL', KEYS[1])
+redis.call('DEL', KEYS[1])
+if ttl < 1 then return 1 end
+return ttl
 `
+
+/** A used token: its account, and a way to make it work again if the reset fails after all. */
+export interface PasswordResetClaim {
+  userId: string
+  /**
+   * Makes the token work again, for the time it had left, unless the account has had a new link since: for a reset
+   * that failed before the password changed.
+   */
+  restore(): Promise<void>
+}
 
 /**
  * Password reset tokens, in Redis so that every gateway replica knows them. A token is the account's id and 256
@@ -67,15 +81,27 @@ export class PasswordResets {
     return link.toString()
   }
 
-  /** Uses up a token: returns its account, or null if the token is unknown, expired, replaced or already used. */
-  async consume(token: string): Promise<string | null> {
+  /**
+   * Uses up a token, at once, so that two requests cannot both use it: returns its account, or null if the token is
+   * unknown, expired, replaced or already used.
+   */
+  async consume(token: string): Promise<PasswordResetClaim | null> {
     const separator = token.lastIndexOf('.')
 
     if (separator <= 0) return null
 
     const userId = token.slice(0, separator)
+    const key = this.key(userId)
+    const ttl = (await this.redis.eval(CONSUME, 1, key, hash(token))) as number
 
-    return (await this.redis.eval(CONSUME, 1, this.key(userId), hash(token))) === 1 ? userId : null
+    if (ttl <= 0) return null
+
+    return {
+      userId,
+      restore: async () => {
+        await this.redis.set(key, hash(token), 'PX', ttl, 'NX')
+      }
+    }
   }
 
   /** Revokes the account's reset link, if it has one: after its password or email changes, an older link must not work. */

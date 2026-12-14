@@ -69,33 +69,33 @@ export type UpdateProfileMutationVariables = Exact<{
 }>;
 
 
-export type UpdateProfileMutation = { updateProfile: { user: { id: string, name: string, email: string, age: number | null, createdAt: string } | null } };
+export type UpdateProfileMutation = { updateProfile: { user: { id: string, name: string, email: string | null, age: number | null, createdAt: string } | null } };
 
 export type UpdateEmailMutationVariables = Exact<{
   data: UpdateEmailInput;
 }>;
 
 
-export type UpdateEmailMutation = { updateEmail: { user: { id: string, name: string, email: string, age: number | null, createdAt: string } | null } };
+export type UpdateEmailMutation = { updateEmail: { user: { id: string, name: string, email: string | null, age: number | null, createdAt: string } | null } };
 
 export type UpdatePasswordMutationVariables = Exact<{
   data: UpdatePasswordInput;
 }>;
 
 
-export type UpdatePasswordMutation = { updatePassword: { user: { id: string, name: string, email: string, age: number | null, createdAt: string } | null } };
+export type UpdatePasswordMutation = { updatePassword: { user: { id: string, name: string, email: string | null, age: number | null, createdAt: string } | null } };
 
 export type DeleteAccountMutationVariables = Exact<{ [key: string]: never; }>;
 
 
 export type DeleteAccountMutation = { deleteAccount: { count: number | null } };
 
-export type ViewerFieldsFragment = { id: string, name: string, email: string, age: number | null, createdAt: string };
+export type ViewerFieldsFragment = { id: string, name: string, email: string | null, age: number | null, createdAt: string };
 
 export type MeQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type MeQuery = { me: { id: string, name: string, email: string, age: number | null, createdAt: string } };
+export type MeQuery = { me: { id: string, name: string, email: string | null, age: number | null, createdAt: string } };
 
 export type SignupMutationVariables = Exact<{
   data: SignupUserInput;
@@ -109,7 +109,7 @@ export type LoginMutationVariables = Exact<{
 }>;
 
 
-export type LoginMutation = { login: { user: { id: string, name: string, email: string, age: number | null, createdAt: string } | null } };
+export type LoginMutation = { login: { user: { id: string, name: string, email: string | null, age: number | null, createdAt: string } | null } };
 
 export type LogoutMutationVariables = Exact<{ [key: string]: never; }>;
 

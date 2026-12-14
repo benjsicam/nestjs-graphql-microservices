@@ -62,3 +62,9 @@ export class PostPayload {
 
 @ObjectType()
 export class DeletePostPayload extends DeletePayload {}
+
+/** The posts a viewer may see: every published post, and their own drafts. */
+export const visibleTo = (viewer?: { id: string }) => (viewer ? { OR: [{ published: true }, { author: viewer.id }] } : { published: true })
+
+/** Whether a viewer (or no one signed in) may see a post: a draft only shows to its author. */
+export const isVisibleTo = (post: Post, viewer?: { id: string }): boolean => post.published || post.author === viewer?.id

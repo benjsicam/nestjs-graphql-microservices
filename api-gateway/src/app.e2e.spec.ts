@@ -13,7 +13,8 @@ import { NEVER, of, throwError } from 'rxjs'
 import request from 'supertest'
 import WebSocket from 'ws'
 
-import { RATE_LIMITS } from './auth/rate-limiter'
+import { RATE_LIMITS, accountKey } from './auth/rate-limiter'
+import { visibleTo } from './posts/post.model'
 import { currentRequestId } from './logging/request-context'
 import { LIMITS, limitRules } from './graphql/limits'
 import { CSRF_HEADER } from './graphql/security'
@@ -459,6 +460,17 @@ describe('API gateway (end to end)', () => {
       expect((await gql('{ me { id } }', {}, cookieHeader(login.cookies))).body.errors).toBeUndefined()
     })
 
+    it('keeps no email or other personal data in the tokens', async () => {
+      const { cookies } = await signupAndLogin()
+      const tokens = cookies.map((cookie) => cookie.split(';')[0].split('=')[1]).filter(Boolean)
+
+      expect(tokens).toHaveLength(2)
+
+      for (const token of tokens) {
+        expect(Buffer.from(token.split('.')[1], 'base64url').toString()).not.toContain('jane@example.com')
+      }
+    })
+
     it('accepts tokens issued before token versions existed (version 0)', async () => {
       const { user } = await signupAndLogin()
 
@@ -549,33 +561,61 @@ describe('API gateway (end to end)', () => {
     it.each([
       ['an existing account', 'jane@example.com'],
       ['an unknown email', 'nobody@example.com']
-    ])('limits login attempts on %s alike, from any number of addresses', async (_, email) => {
+    ])('limits failed logins on %s alike, from one address', async (_, email) => {
       await signupAndLogin()
 
-      for (let attempt = 0; attempt < RATE_LIMITS.loginPerAccount.limit; attempt++) {
-        const { body } = await login(email, 'wrong password', `10.0.0.${attempt}`)
+      for (let attempt = 0; attempt < RATE_LIMITS.loginFailuresPerAccountAndIp.limit; attempt++) {
+        const { body } = await login(email, 'wrong password', '10.0.0.1')
 
         expect(body.errors[0].message).toBe('Unable to login')
       }
 
       // Even with the right password, and in another case
-      const limited = await login(email.toUpperCase(), 'correct horse battery', '10.0.1.1')
+      expectLimited(await login(email.toUpperCase(), 'correct horse battery', '10.0.0.1'))
 
-      expectLimited(limited)
+      // Someone else's wrong passwords do not lock the owner out
+      const { body } = await login(email, 'correct horse battery', '10.0.0.2')
+
+      expect(body.errors?.[0].message ?? 'Logged in').toBe(email === 'jane@example.com' ? 'Logged in' : 'Unable to login')
+    })
+
+    it('limits failed logins on an account from every address together, at a higher limit', async () => {
+      await signupAndLogin()
+
+      const { limit, windowMs } = RATE_LIMITS.loginFailuresPerAccount
+
+      // As if wrong passwords had come from many addresses, one short of the limit
+      await redis.set(`ratelimit:loginFailuresPerAccount:${accountKey('jane@example.com')}`, limit - 1, 'PX', windowMs)
+
+      expect((await login('jane@example.com', 'wrong password', '10.0.3.1')).body.errors[0].message).toBe('Unable to login')
+
+      expectLimited(await login('jane@example.com', 'correct horse battery', '10.0.3.2'))
+    })
+
+    it('does not count logins that work against the account', async () => {
+      await signupAndLogin()
+
+      for (let attempt = 0; attempt < RATE_LIMITS.loginFailuresPerAccountAndIp.limit + 1; attempt++) {
+        expect((await login('jane@example.com', 'correct horse battery', '10.0.4.1')).body.errors).toBeUndefined()
+      }
+
+      expect((await login('jane@example.com', 'wrong password', '10.0.4.1')).body.errors[0].message).toBe('Unable to login')
     })
 
     it("clears an account's failed attempts when it logs in", async () => {
       await signupAndLogin()
 
       for (let round = 0; round < 2; round++) {
-        for (let attempt = 0; attempt < RATE_LIMITS.loginPerAccount.limit - 1; attempt++) {
-          await login('jane@example.com', 'wrong password', `10.0.${round}.${attempt}`)
+        for (let attempt = 0; attempt < RATE_LIMITS.loginFailuresPerAccountAndIp.limit - 1; attempt++) {
+          await login('jane@example.com', 'wrong password', '10.0.9.9')
         }
 
         const { body } = await login('jane@example.com', 'correct horse battery', '10.0.9.9')
 
         expect(body.data.login.user.id).toBeDefined()
       }
+
+      await expect(redis.get(`ratelimit:loginFailuresPerAccount:${accountKey('jane@example.com')}`)).resolves.toBeNull()
     })
 
     it('limits login attempts per client address', async () => {
@@ -651,14 +691,14 @@ describe('API gateway (end to end)', () => {
 
       const list = await gql(
         'query($q: String, $where: UserWhereInput) { users(q: $q, where: $where, first: 5, orderBy: [{ createdAt: desc }]) { edges { node { id name } } pageInfo { hasNextPage } } userCount(q: $q, where: $where) }',
-        { q: 'JAN', where: { email: { equals: 'jane@example.com' } } },
+        { q: 'JAN', where: { id: { equals: user.id } } },
         cookie
       )
 
       expect(list.body.data.users.edges).toEqual([{ node: { id: user.id, name: 'Jane' } }])
       expect(list.body.data.userCount).toBe(1)
       expect(users.calls.find(({ method }) => method === 'findMany').args[0]).toEqual({
-        where: JSON.stringify({ AND: [{ name: { contains: 'JAN', mode: 'insensitive' } }, { email: { equals: 'jane@example.com' } }] }),
+        where: JSON.stringify({ AND: [{ name: { contains: 'JAN', mode: 'insensitive' } }, { id: { equals: user.id } }] }),
         orderBy: JSON.stringify([{ createdAt: 'desc' }]),
         take: 5
       })
@@ -941,10 +981,23 @@ describe('API gateway (end to end)', () => {
         expect((await reset(token)).body).toEqual({ data: { resetPassword: true } })
       })
 
+      it('keeps the link usable when the password could not be saved', async () => {
+        await signupAndLogin()
+
+        const token = await forgotPassword()
+
+        vi.spyOn(users, 'update').mockReturnValueOnce(throwError(() => Object.assign(new Error('14 UNAVAILABLE'), { code: 14, details: 'No connection established' })))
+
+        expect((await reset(token)).body.errors).toHaveLength(1)
+        expect((await reset(token)).body).toEqual({ data: { resetPassword: true } })
+        expect((await reset(token)).body.errors[0].message).toBe('This password reset link is invalid or has expired.')
+        expect((await login('jane@example.com', 'brand new password')).body.errors).toBeUndefined()
+      })
+
       it('lets the owner log in after a reset, though someone locked the account with wrong passwords', async () => {
         await signupAndLogin()
 
-        for (let attempt = 0; attempt < RATE_LIMITS.loginPerAccount.limit; attempt++) await login('jane@example.com', 'wrong password')
+        for (let attempt = 0; attempt < RATE_LIMITS.loginFailuresPerAccountAndIp.limit; attempt++) await login('jane@example.com', 'wrong password')
 
         expect((await login('jane@example.com', 'correct horse battery')).response.status).toBe(429)
 
@@ -1080,6 +1133,79 @@ describe('API gateway (end to end)', () => {
     })
   })
 
+  describe('privacy', () => {
+    const now = new Date().toISOString()
+    const seed = (service: FakeService, row: Record<string, any>) => service.rows.push({ createdAt: now, updatedAt: now, version: 0, ...row })
+
+    let me: { id: string }
+    let cookie: string
+
+    beforeEach(async () => {
+      ;({ user: me, cookie } = await signupAndLogin())
+
+      seed(users, { id: 'u1', name: 'Rafa', email: 'rafa@example.com' })
+      seed(posts, { id: 'mine', title: 'My draft', body: 'Body', published: false, author: me.id })
+      seed(posts, { id: 'theirs', title: 'Their draft', body: 'Body', published: false, author: 'u1' })
+      seed(posts, { id: 'public', title: 'Published', body: 'Body', published: true, author: 'u1' })
+    })
+
+    it("shows a user's email only to themselves", async () => {
+      const { body } = await gql(
+        'query($id: ID!, $self: ID!) { other: user(id: $id) { email } self: user(id: $self) { email } users { edges { node { id email } } } }',
+        { id: 'u1', self: me.id },
+        cookie
+      )
+
+      expect(body.errors).toBeUndefined()
+      expect(body.data.other.email).toBeNull()
+      expect(body.data.self.email).toBe('jane@example.com')
+      expect(body.data.users.edges.map(({ node }) => [node.id, node.email])).toEqual(
+        expect.arrayContaining([
+          ['u1', null],
+          [me.id, 'jane@example.com']
+        ])
+      )
+    })
+
+    it.each([
+      ['filter', 'users(where: { email: { equals: "rafa@example.com" } }) { edges { node { id } } }'],
+      ['sort', 'users(orderBy: [{ email: asc }]) { edges { node { id } } }']
+    ])('cannot %s users by email', async (_, field) => {
+      const { body } = await gql(`{ ${field} }`, {}, cookie)
+
+      expect(body.errors[0].extensions.code).toBe('GRAPHQL_VALIDATION_FAILED')
+    })
+
+    it('shows a draft only to its author', async () => {
+      const QUERY = '{ posts { edges { node { id } } } postCount }'
+      const signedIn = await gql(QUERY, {}, cookie)
+      const anonymous = await gql(QUERY)
+
+      expect(signedIn.body.data.posts.edges.map(({ node }) => node.id).sort()).toEqual(['mine', 'public'])
+      expect(signedIn.body.data.postCount).toBe(2)
+      expect(anonymous.body.data.posts.edges.map(({ node }) => node.id)).toEqual(['public'])
+      expect(anonymous.body.data.postCount).toBe(1)
+
+      const theirs = await gql('{ user(id: "u1") { posts { edges { node { id } } } } me { posts { edges { node { id } } } } }', {}, cookie)
+
+      expect(theirs.body.data.user.posts.edges.map(({ node }) => node.id)).toEqual(['public'])
+      expect(theirs.body.data.me.posts.edges.map(({ node }) => node.id)).toEqual(['mine'])
+
+      const POST = 'query($id: ID!) { post(id: $id) { id } }'
+
+      expect((await gql(POST, { id: 'mine' }, cookie)).body.data.post.id).toBe('mine')
+      expect((await gql(POST, { id: 'mine' })).body.errors[0].extensions.code).toBe('NOT_FOUND')
+      expect((await gql(POST, { id: 'theirs' }, cookie)).body.errors[0].extensions.code).toBe('NOT_FOUND')
+      expect((await gql(POST, { id: 'public' })).body.data.post.id).toBe('public')
+    })
+
+    it('asks a client with an access token that no longer works to refresh, rather than show it less', async () => {
+      const { body } = await gql('{ posts { edges { node { id } } } }', {}, 'access-token=expired')
+
+      expect(body.errors[0].extensions.code).toBe('UNAUTHENTICATED')
+    })
+  })
+
   describe('batching (DataLoader)', () => {
     const now = new Date().toISOString()
     const seed = (service: FakeService, row: Record<string, any>) => service.rows.push({ createdAt: now, updatedAt: now, version: 0, ...row })
@@ -1111,7 +1237,8 @@ describe('API gateway (end to end)', () => {
         ['p5', 'u3'],
         ['p6', 'u1']
       ])
-      expect(callsTo(users, 'findUnique')).toHaveLength(0)
+      // Only the signed-in user, by their access token: posts shows them their own drafts too
+      expect(callsTo(users, 'findUnique').map(({ args }) => args[0])).toEqual([{ id: me.id }])
       expect(callsTo(users, 'findMany').map(({ args }) => args[0])).toEqual([{ where: JSON.stringify({ id: { in: ['u2', 'u3', 'u1'] } }), take: 3 }])
     })
 
@@ -1137,7 +1264,9 @@ describe('API gateway (end to end)', () => {
         ['u3', ['p2'], []]
       ])
       expect(callsTo(posts, 'findMany')).toHaveLength(0)
-      expect(callsTo(posts, 'findManyBatch').map(({ args }) => args[0])).toEqual([{ query: { orderBy: JSON.stringify([{ title: 'desc' }]), take: 1 }, field: 'author', values: ['u1', 'u2', 'u3'] }])
+      expect(callsTo(posts, 'findManyBatch').map(({ args }) => args[0])).toEqual([
+        { query: { where: JSON.stringify(visibleTo(me)), orderBy: JSON.stringify([{ title: 'desc' }]), take: 1 }, field: 'author', values: ['u1', 'u2', 'u3'] }
+      ])
       expect(callsTo(comments, 'findManyBatch')).toHaveLength(1)
     })
 
@@ -1146,7 +1275,10 @@ describe('API gateway (end to end)', () => {
 
       expect(body.errors).toBeUndefined()
       expect(body.data.users.edges.map(({ node }) => node.found.edges)).toEqual([[], [{ node: { id: 'p4' } }], []])
-      expect(callsTo(posts, 'findManyBatch').map(({ args }) => args[0].query.where)).toEqual([undefined, JSON.stringify({ title: { contains: 'post 4', mode: 'insensitive' } })])
+      expect(callsTo(posts, 'findManyBatch').map(({ args }) => args[0].query.where)).toEqual([
+        JSON.stringify(visibleTo(me)),
+        JSON.stringify({ AND: [visibleTo(me), { title: { contains: 'post 4', mode: 'insensitive' } }] })
+      ])
     })
 
     it('fails only the fields of records that do not exist', async () => {

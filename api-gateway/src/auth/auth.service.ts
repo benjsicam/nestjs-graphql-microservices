@@ -107,8 +107,8 @@ export class AuthService {
   private signRefreshToken(user: User, session: string, version: number): { token: string; tokenId: string; ttlMs: number } {
     const tokenId = randomUUID()
     const token = this.refreshTokenService.sign(
+      // No email or other personal data: the token is only the account's id (the subject), its session and version
       {
-        user: user.email,
         fam: session,
         ver: version
       },

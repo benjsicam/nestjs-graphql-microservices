@@ -24,6 +24,7 @@ export const ERROR_MESSAGES = {
   INVALID_RESET_LINK: 'This password reset link is invalid or has expired.',
   LOGIN_FAILED: 'Unable to login',
   PAGE_SIZE_OUT_OF_RANGE: (max: number): string => `first and last must be between 1 and ${max}.`,
+  PAGE_ARGS_MIXED: 'Page forward with first and after, or backward with last and before, not both.',
   PASSWORD_TOO_SHORT: 'Password must be at least 8 characters.',
   RECORD_NOT_FOUND: 'Record not found.',
   RESET_PASSWORD_FAILED: 'Error resetting password. Kindly check your passwords.',

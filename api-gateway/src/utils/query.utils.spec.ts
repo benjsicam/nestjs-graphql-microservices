@@ -66,13 +66,23 @@ describe('QueryUtils', () => {
     })
 
     it('takes the first records after a cursor', () => {
-      expect(utils.page({ first: 10, last: 3, after: cursor })).toEqual({ take: 10, after: cursor })
+      expect(utils.page({ first: 10, after: cursor })).toEqual({ take: 10, after: cursor })
       expect(utils.page({ after: cursor })).toEqual({ take: undefined, after: cursor })
     })
 
     it('takes the last records before a cursor', () => {
-      expect(utils.page({ first: 10, last: 5, before: cursor })).toEqual({ take: 5, before: cursor })
+      expect(utils.page({ last: 5, before: cursor })).toEqual({ take: 5, before: cursor })
       expect(utils.page({ before: cursor })).toEqual({ take: undefined, before: cursor })
+    })
+
+    it.each([
+      ['first and last', { first: 10, last: 5 }],
+      ['first and before', { first: 10, before: 'cursor' }],
+      ['last and after', { last: 5, after: 'cursor' }],
+      ['after and before', { after: 'a', before: 'b' }],
+      ['last without before', { last: 5 }]
+    ])('refuses %s, rather than ignore some of them', (_, args) => {
+      expect(() => utils.page(args)).toThrow('Page forward with first and after, or backward with last and before, not both.')
     })
   })
 

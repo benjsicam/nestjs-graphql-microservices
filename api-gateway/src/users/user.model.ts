@@ -1,7 +1,7 @@
 import { Field, ID, Int, ObjectType } from '@nestjs/graphql'
 
 import { DeletePayload, ErrorPayload, PageInfo } from '../commons/commons.model'
-import { DateTime, EmailAddress, UnsignedInt } from '../graphql/scalars'
+import { DateTime, UnsignedInt } from '../graphql/scalars'
 
 /**
  * A user as the users service returns it. UsersTypeResolver adds the `posts` and `comments` connections.
@@ -15,7 +15,7 @@ export class User {
   @Field()
   name: string
 
-  @Field(() => EmailAddress)
+  // Resolved by UsersTypeResolver: only the user themselves sees it
   email: string
 
   // Only when asked for (login, current-password checks): findUnique, which reads through the users service's cache,

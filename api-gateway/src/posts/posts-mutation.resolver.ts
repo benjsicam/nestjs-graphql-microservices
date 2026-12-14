@@ -56,6 +56,9 @@ export class PostsMutationResolver implements OnModuleInit {
 
     metadata.add(USER_METADATA_KEY, user.id)
 
+    // A draft that this update publishes is announced then, as createPost announces a post created published
+    const wasDraft = data.published === true && (await this.isDraft(id))
+
     const post = await lastValueFrom(
       this.postsService.update(
         {
@@ -68,7 +71,15 @@ export class PostsMutationResolver implements OnModuleInit {
       )
     )
 
+    if (wasDraft && post.published) await this.pubSubService.publish(POST_ADDED, post)
+
     return { post }
+  }
+
+  private async isDraft(id: string): Promise<boolean> {
+    const { count } = await lastValueFrom(this.postsService.count({ where: JSON.stringify({ id, published: false }) }))
+
+    return count > 0
   }
 
   @Mutation(() => DeletePostPayload)

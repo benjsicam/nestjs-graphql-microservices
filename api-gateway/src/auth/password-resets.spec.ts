@@ -54,9 +54,15 @@ describe('PasswordResets', () => {
   it('gives the account of a token once', async () => {
     const token = tokenOf(await resets.create('user-1'))
 
-    expect((await resets.consume(token))?.userId).toBe('user-1')
+    const claim = await resets.consume(token)
+
+    expect(claim?.userId).toBe('user-1')
     expect(await resets.consume(token)).toBeNull()
+
+    await claim?.release()
+
     expect(await redis.keys('*')).toEqual([])
+    expect(await resets.consume(token)).toBeNull()
   })
 
   it('restores a used token, for the time it had left, after a reset that failed', async () => {
@@ -72,6 +78,39 @@ describe('PasswordResets', () => {
 
     expect(await redis.pttl('password-reset:user-1')).toBeLessThanOrEqual(60 * 1000)
     expect((await resets.consume(token))?.userId).toBe('user-1')
+  })
+
+  it('restores a used token only until it would have expired, however long the failed reset took', async () => {
+    const token = tokenOf(await resets.create('user-1'))
+
+    await redis.pexpire('password-reset:user-1', 60 * 1000)
+
+    const claim = await resets.consume(token)
+
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    await claim?.restore()
+
+    expect(await redis.pttl('password-reset:user-1')).toBeLessThanOrEqual(60 * 1000 - 90)
+  })
+
+  it('does not restore a used token that was revoked during the reset', async () => {
+    const token = tokenOf(await resets.create('user-1'))
+    const claim = await resets.consume(token)
+
+    await resets.revoke('user-1')
+    await claim?.restore()
+
+    expect(await redis.keys('*')).toEqual([])
+    expect(await resets.consume(token)).toBeNull()
+  })
+
+  it('does not release a newer link', async () => {
+    const claim = await resets.consume(tokenOf(await resets.create('user-1')))
+    const newer = tokenOf(await resets.create('user-1'))
+
+    await claim?.release()
+
+    expect((await resets.consume(newer))?.userId).toBe('user-1')
   })
 
   it('does not restore a used token over a newer link', async () => {

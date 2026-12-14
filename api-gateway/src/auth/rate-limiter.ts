@@ -53,9 +53,26 @@ if count == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[1]) end
 return { count, redis.call('PTTL', KEYS[1]) }
 `
 
-// Reads a count, and the time left in its window, without counting
-const PEEK = `
-return { tonumber(redis.call('GET', KEYS[1]) or '0'), redis.call('PTTL', KEYS[1]) }
+// Counts a hit against every key (ARGV: the limit and window of each key, in turn), but only if none of them is
+// used up yet: all or nothing, at once. Returns 0, or the time left in the window of a key that was used up.
+const RESERVE = `
+for i = 1, #KEYS do
+  if tonumber(redis.call('GET', KEYS[i]) or '0') >= tonumber(ARGV[2 * i - 1]) then
+    return math.max(1, redis.call('PTTL', KEYS[i]))
+  end
+end
+for i = 1, #KEYS do
+  if redis.call('INCR', KEYS[i]) == 1 then redis.call('PEXPIRE', KEYS[i], ARGV[2 * i]) end
+end
+return 0
+`
+
+// Takes one hit back from every key that still counts one
+const RELEASE = `
+for i = 1, #KEYS do
+  if tonumber(redis.call('GET', KEYS[i]) or '0') > 0 then redis.call('DECR', KEYS[i]) end
+end
+return 0
 `
 
 /** A key for an account that does not keep the email itself in Redis. Emails differing only in case share it. */
@@ -81,29 +98,12 @@ export class RateLimiter {
 
   /** Counts a request against each of the limits (name and key), and throws if any of them is exceeded. */
   async consume(...hits: [RateLimitName, string][]): Promise<void> {
-    await this.throwIfOver(hits, HIT, (count, limit) => count > limit)
-  }
-
-  /**
-   * Throws if any of the limits is already used up, without counting this request: for limits that only count
-   * failures, which the caller records with record once it knows the request failed.
-   */
-  async check(...hits: [RateLimitName, string][]): Promise<void> {
-    await this.throwIfOver(hits, PEEK, (count, limit) => count >= limit)
-  }
-
-  /** Counts a request against each of the limits, without throwing. */
-  async record(...hits: [RateLimitName, string][]): Promise<void> {
-    await Promise.all(hits.map(([name, key]) => this.redis.eval(HIT, 1, this.key(name, key), RATE_LIMITS[name].windowMs)))
-  }
-
-  private async throwIfOver(hits: [RateLimitName, string][], script: string, isOver: (count: number, limit: number) => boolean): Promise<void> {
     const results = await Promise.all(
       hits.map(async ([name, key]) => {
         const { limit, windowMs } = RATE_LIMITS[name]
-        const [count, ttl] = (await this.redis.eval(script, 1, this.key(name, key), windowMs)) as [number, number]
+        const [count, ttl] = (await this.redis.eval(HIT, 1, this.key(name, key), windowMs)) as [number, number]
 
-        if (!isOver(count, limit)) return 0
+        if (count <= limit) return 0
 
         // The key is a client address or a hashed email or an account id, which tells nothing more than the name
         this.logger.warn({ rateLimit: name, limit, windowMs }, 'Rate limit exceeded')
@@ -115,6 +115,31 @@ export class RateLimiter {
     const retryAfter = Math.max(...results)
 
     if (retryAfter > 0) throw tooManyRequestsError(retryAfter)
+  }
+
+  /**
+   * Counts a request against every limit, at once, unless one of them is already used up: then it counts nothing,
+   * and throws. For limits that only count failures: the caller gives the reservation back with reset once the
+   * request succeeds. Parallel requests cannot all pass a limit that none of them has counted against yet.
+   */
+  async reserve(...hits: [RateLimitName, string][]): Promise<void> {
+    const ttl = (await this.redis.eval(
+      RESERVE,
+      hits.length,
+      ...hits.map(([name, key]) => this.key(name, key)),
+      ...hits.flatMap(([name]) => [RATE_LIMITS[name].limit, RATE_LIMITS[name].windowMs])
+    )) as number
+
+    if (ttl <= 0) return
+
+    this.logger.warn({ rateLimits: hits.map(([name]) => name) }, 'Rate limit exceeded')
+
+    throw tooManyRequestsError(Math.max(1, Math.ceil(ttl / 1000)))
+  }
+
+  /** Gives a reservation back, for a request that neither failed nor succeeded, such as one a service error ended. */
+  async release(...hits: [RateLimitName, string][]): Promise<void> {
+    await this.redis.eval(RELEASE, hits.length, ...hits.map(([name, key]) => this.key(name, key)))
   }
 
   /** Clears a count, such as an account's failed logins once it logs in. */

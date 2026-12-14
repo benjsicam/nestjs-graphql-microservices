@@ -30,24 +30,46 @@ export const passwordResetUrl = (value?: string): URL => {
   return url
 }
 
-// Uses up a token: deletes the account's reset key if it holds the token's hash, and returns the time it had left
-// (in milliseconds), or 0 if it did not hold it
+// Marks a stored hash as used by a reset still in progress
+const CLAIMED_PREFIX = 'claimed:'
+
+// Uses up a token: if the account's reset key holds the token's hash, marks it as claimed, keeping the key's expiry,
+// and returns 1; returns 0 if it did not hold it. The claimed key matches no token, so the link no longer works, but
+// it still expires when the link would have, and a revoke or a newer link removes or replaces it.
 const CONSUME = `
 if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
 local ttl = redis.call('PTTL', KEYS[1])
-redis.call('DEL', KEYS[1])
-if ttl < 1 then return 1 end
-return ttl
+if ttl < 1 then return 0 end
+redis.call('SET', KEYS[1], ARGV[2], 'PX', ttl)
+return 1
+`
+
+// Makes a claimed token work again, until its original expiry: only if the key is still this token's claim, so that
+// neither a revoke nor a newer link since is undone.
+const RESTORE = `
+if redis.call('GET', KEYS[1]) ~= ARGV[2] then return 0 end
+local ttl = redis.call('PTTL', KEYS[1])
+if ttl < 1 then return 0 end
+redis.call('SET', KEYS[1], ARGV[1], 'PX', ttl)
+return 1
+`
+
+// Ends a claim once its reset has succeeded
+const RELEASE = `
+if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+return redis.call('DEL', KEYS[1])
 `
 
 /** A used token: its account, and a way to make it work again if the reset fails after all. */
 export interface PasswordResetClaim {
   userId: string
   /**
-   * Makes the token work again, for the time it had left, unless the account has had a new link since: for a reset
-   * that failed before the password changed.
+   * Makes the token work again, until it would have expired, unless the account has had a new link or a revoke
+   * since: for a reset that failed before the password changed.
    */
   restore(): Promise<void>
+  /** Ends the claim, once the password has changed. */
+  release(): Promise<void>
 }
 
 /**
@@ -92,14 +114,18 @@ export class PasswordResets {
 
     const userId = token.slice(0, separator)
     const key = this.key(userId)
-    const ttl = (await this.redis.eval(CONSUME, 1, key, hash(token))) as number
+    const hashed = hash(token)
+    const claimed = `${CLAIMED_PREFIX}${hashed}`
 
-    if (ttl <= 0) return null
+    if (!(await this.redis.eval(CONSUME, 1, key, hashed, claimed))) return null
 
     return {
       userId,
       restore: async () => {
-        await this.redis.set(key, hash(token), 'PX', ttl, 'NX')
+        await this.redis.eval(RESTORE, 1, key, hashed, claimed)
+      },
+      release: async () => {
+        await this.redis.eval(RELEASE, 1, key, claimed)
       }
     }
   }

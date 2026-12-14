@@ -90,25 +90,34 @@ export class AuthResolver implements OnModuleInit {
       ['loginFailuresPerAccount', account]
     ]
 
-    // Checked before the account is looked up, and the same for every email, known or not. Only failed attempts count
-    // against the account, so that a correct password is not turned away for logins that worked
+    // Checked before the account is looked up, and the same for every email, known or not. Each attempt reserves a
+    // failure against the account at once, so that parallel attempts cannot all pass a limit that none has reached
+    // yet; a login that works gives its reservation back (with the counts cleared), so that only failures count
     await this.rateLimiter.consume(['loginPerIp', ip])
-    await this.rateLimiter.check(...failures)
+    await this.rateLimiter.reserve(...failures)
 
     // An unknown email gets the same answer, after the same work, as a wrong password, so that neither the message
     // nor the response time tells whether an account exists
-    const user: any = await lastValueFrom(
-      this.usersService.findFirst({
-        where: JSON.stringify({ email: data.email })
-      })
-    ).catch(ifNotFound(undefined))
+    let user: any
+    let isSame: boolean
 
-    const isSame: boolean = await this.passwordUtils.compare(data.password, isEmpty(user) ? await this.passwordUtils.dummyHash() : user.password)
+    try {
+      user = await lastValueFrom(
+        this.usersService.findFirst({
+          where: JSON.stringify({ email: data.email })
+        })
+      ).catch(ifNotFound(undefined))
+
+      isSame = await this.passwordUtils.compare(data.password, isEmpty(user) ? await this.passwordUtils.dummyHash() : user.password)
+    } catch (error) {
+      // Not a failed login, but a failed check: it does not count against the account
+      await this.rateLimiter.release(...failures).catch((releaseError: unknown) => this.logger.error({ err: releaseError }, 'Failed to release a login reservation'))
+      throw error
+    }
 
     if (isEmpty(user) || !isSame) {
       // The account key (a hash of the email) ties failures together without keeping the email in the logs
       this.logger.warn({ account }, 'Login failed')
-      await this.rateLimiter.record(...failures)
       throw userInputError(ERROR_MESSAGES.LOGIN_FAILED)
     }
 
@@ -142,6 +151,9 @@ export class AuthResolver implements OnModuleInit {
     }
 
     this.authCookies.set(res, tokens.accessToken, tokens.refreshToken)
+
+    // The guard put the refresh session there: the payload is the user's own, and shows them their email
+    context.req.user = session.user
 
     return { user: session.user }
   }
@@ -209,7 +221,9 @@ export class AuthResolver implements OnModuleInit {
       throw error
     }
 
-    // The account was deleted since the link was sent
+    // The password changed (or the account was deleted since the link was sent): the link is spent for good
+    await claim.release().catch((releaseError: unknown) => this.logger.error({ err: releaseError }, 'Failed to release a password reset link'))
+
     if (!user) throw invalidLink
 
     // Whoever locked the account out with wrong passwords no longer stops its owner from logging in

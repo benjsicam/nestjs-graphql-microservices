@@ -59,12 +59,18 @@ export class QueryUtils {
   }
 
   /**
-   * Turns Relay connection arguments into a page: `first` records after `after`, or `last` records before `before`.
+   * Turns Relay connection arguments into a page: `first` records (after `after`), or `last` records before `before`.
+   * Arguments of both directions together, or `last` without `before`, are refused rather than ignored.
    */
   page({ first, last, before, after }: IConnectionArgs): Pick<IQuery, 'take' | 'before' | 'after'> {
     for (const size of [first, last]) {
       if (!isNil(size) && (size < 1 || size > MAX_PAGE_SIZE)) throw userInputError(ERROR_MESSAGES.PAGE_SIZE_OUT_OF_RANGE(MAX_PAGE_SIZE))
     }
+
+    const forward = !isNil(first) || !isEmpty(after)
+    const backward = !isNil(last) || !isEmpty(before)
+
+    if ((forward && backward) || (!isNil(last) && isEmpty(before))) throw userInputError(ERROR_MESSAGES.PAGE_ARGS_MIXED)
 
     if (!isEmpty(after)) return { take: first ?? undefined, after }
 

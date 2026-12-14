@@ -2,7 +2,7 @@ import { vi } from 'vitest'
 
 import { ERROR_CODES, type ErrorCode } from '../graphql/errors'
 
-type Result = { data?: unknown; errors?: unknown[] }
+export type Result = { data?: unknown; errors?: unknown[] }
 type Handler = (variables: Record<string, any>) => Result | Promise<Result>
 
 export interface Call {

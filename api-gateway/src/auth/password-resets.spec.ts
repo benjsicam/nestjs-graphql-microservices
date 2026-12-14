@@ -54,9 +54,61 @@ describe('PasswordResets', () => {
   it('gives the account of a token once', async () => {
     const token = tokenOf(await resets.create('user-1'))
 
-    expect(await resets.consume(token)).toBe('user-1')
+    const claim = await resets.consume(token)
+
+    expect(claim?.userId).toBe('user-1')
+    expect(await resets.consume(token)).toBeNull()
+
+    await claim?.discard()
+
+    expect(await redis.keys('*')).toEqual([])
+  })
+
+  it('restores a used token, until its original deadline, after a reset that failed', async () => {
+    const token = tokenOf(await resets.create('user-1'))
+
+    await redis.pexpire('password-reset:user-1', 60 * 1000)
+
+    const claim = await resets.consume(token)
+
+    expect(await resets.consume(token)).toBeNull()
+
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    await claim?.restore()
+
+    // The time the failed reset took is not given back
+    expect(await redis.pttl('password-reset:user-1')).toBeLessThanOrEqual(60 * 1000 - 50)
+    expect((await resets.consume(token))?.userId).toBe('user-1')
+  })
+
+  it('does not restore a used token over a newer link', async () => {
+    const claim = await resets.consume(tokenOf(await resets.create('user-1')))
+    const newer = tokenOf(await resets.create('user-1'))
+
+    await claim?.restore()
+
+    expect((await resets.consume(newer))?.userId).toBe('user-1')
+  })
+
+  it('does not restore a used token that was revoked meanwhile', async () => {
+    const token = tokenOf(await resets.create('user-1'))
+    const claim = await resets.consume(token)
+
+    await resets.revoke('user-1')
+    await claim?.restore()
+
     expect(await resets.consume(token)).toBeNull()
     expect(await redis.keys('*')).toEqual([])
+  })
+
+  it('does not restore a used token once its reset succeeded', async () => {
+    const token = tokenOf(await resets.create('user-1'))
+    const claim = await resets.consume(token)
+
+    await claim?.discard()
+    await claim?.restore()
+
+    expect(await resets.consume(token)).toBeNull()
   })
 
   it.each(['made-up', '.abc', 'user-1', 'user-1.made-up', 'user-2.made-up'])('knows no other token (%s)', async (token) => {
@@ -79,7 +131,7 @@ describe('PasswordResets', () => {
     const second = tokenOf(await resets.create('user-1'))
 
     expect(await resets.consume(first)).toBeNull()
-    expect(await resets.consume(second)).toBe('user-1')
+    expect((await resets.consume(second))?.userId).toBe('user-1')
   })
 
   it("revokes an account's link, and nothing when it has none", async () => {
@@ -90,6 +142,6 @@ describe('PasswordResets', () => {
     await resets.revoke('user-3')
 
     expect(await resets.consume(token)).toBeNull()
-    expect(await resets.consume(other)).toBe('user-2')
+    expect((await resets.consume(other))?.userId).toBe('user-2')
   })
 })

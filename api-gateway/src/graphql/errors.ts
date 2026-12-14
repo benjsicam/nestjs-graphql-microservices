@@ -24,6 +24,7 @@ export const ERROR_MESSAGES = {
   INVALID_RESET_LINK: 'This password reset link is invalid or has expired.',
   LOGIN_FAILED: 'Unable to login',
   PAGE_SIZE_OUT_OF_RANGE: (max: number): string => `first and last must be between 1 and ${max}.`,
+  PAGE_ARGS_MIXED: 'Page forward with first and after, or backward with last and before, not both.',
   PASSWORD_TOO_SHORT: 'Password must be at least 8 characters.',
   RECORD_NOT_FOUND: 'Record not found.',
   RESET_PASSWORD_FAILED: 'Error resetting password. Kindly check your passwords.',
@@ -61,6 +62,19 @@ export const notFoundError = (): GraphQLError => new GraphQLError(ERROR_MESSAGES
 
 /** Whether an error is a microservice's answer that the record does not exist. */
 export const isNotFound = (error: unknown): boolean => (error as { code?: number } | undefined)?.code === status.NOT_FOUND
+
+/**
+ * For a write that a unique field may refuse (ALREADY_EXISTS, from the database's unique index): turns that refusal into
+ * `error`, and lets any other error through. The check before the write answers most requests; this answers the ones
+ * that raced it.
+ */
+export const ifAlreadyExists =
+  (replacement: GraphQLError) =>
+  (error: unknown): never => {
+    if ((error as { code?: number } | undefined)?.code === status.ALREADY_EXISTS) throw replacement
+
+    throw error
+  }
 
 /**
  * For a call whose record may not exist: turns the microservice's NOT_FOUND into `value`, and lets any other error

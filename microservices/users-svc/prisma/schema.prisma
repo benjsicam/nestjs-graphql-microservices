@@ -18,8 +18,8 @@ model User {
   id        String   @id @default(uuid(7)) @db.Uuid
   /// The user's name.
   name      String?
-  /// The user's email.
-  email     String?
+  /// The user's email: one account per email.
+  email     String?  @unique
   /// The user's password (bcrypt hash).
   password  String?
   /// The user's age.
@@ -30,6 +30,5 @@ model User {
   version   Int      @default(0)
 
   @@index([name])
-  @@index([email])
   @@map("users")
 }

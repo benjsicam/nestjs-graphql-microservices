@@ -306,7 +306,7 @@ type User {
   age: UnsignedInt
   comments(after: String, before: String, first: Int, last: Int, orderBy: [CommentOrderByInput!], q: String, where: CommentWhereInput): CommentsConnection
   createdAt: DateTime!
-  email: EmailAddress!
+  email: EmailAddress
   id: ID!
   name: String!
   posts(after: String, before: String, first: Int, last: Int, orderBy: [PostOrderByInput!], q: String, where: PostWhereInput): PostsConnection
@@ -322,7 +322,6 @@ type UserEdge {
 input UserOrderByInput {
   age: SortOrder
   createdAt: SortOrder
-  email: SortOrder
   id: SortOrder
   name: SortOrder
   updatedAt: SortOrder
@@ -340,7 +339,6 @@ input UserWhereInput {
   OR: [UserWhereInput!]
   age: IntFilter
   createdAt: DateTimeFilter
-  email: StringFilter
   id: UuidFilter
   name: StringFilter
   updatedAt: DateTimeFilter

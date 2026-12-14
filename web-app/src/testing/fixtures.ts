@@ -1,8 +1,9 @@
-import type { CommentFieldsFragment, PostFieldsFragment, ViewerFieldsFragment } from '../graphql/generated/graphql'
+import type { CommentFieldsFragment, PostFieldsFragment } from '../graphql/generated/graphql'
+import type { Viewer } from '../auth/session'
 
 export const CREATED_AT = '2026-12-01T09:30:00.000Z'
 
-export const viewer: ViewerFieldsFragment = { id: 'user-1', name: 'Jane Writer', email: 'jane@example.com', age: 30, createdAt: CREATED_AT }
+export const viewer: Viewer = { id: 'user-1', name: 'Jane Writer', email: 'jane@example.com', age: 30, createdAt: CREATED_AT }
 
 export const otherUser = { id: 'user-2', name: 'Rafa Reader' }
 

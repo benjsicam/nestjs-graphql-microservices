@@ -92,9 +92,6 @@ export class UserWhereInput {
   @Field(() => StringFilter, { nullable: true })
   name?: StringFilter
 
-  @Field(() => StringFilter, { nullable: true })
-  email?: StringFilter
-
   @Field(() => IntFilter, { nullable: true })
   age?: IntFilter
 
@@ -115,9 +112,6 @@ export class UserOrderByInput {
 
   @Field(() => SortOrder, { nullable: true })
   name?: SortOrder
-
-  @Field(() => SortOrder, { nullable: true })
-  email?: SortOrder
 
   @Field(() => SortOrder, { nullable: true })
   age?: SortOrder

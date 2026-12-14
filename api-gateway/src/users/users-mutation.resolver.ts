@@ -7,7 +7,7 @@ import { IUsersService } from './users.interface'
 import { User, UserPayload, DeleteAccountPayload } from './user.model'
 import { UpdateProfileInput, UpdateEmailInput, UpdatePasswordInput } from './user.inputs'
 
-import { userInputError, ERROR_MESSAGES } from '../graphql/errors'
+import { ifAlreadyExists, userInputError, ERROR_MESSAGES } from '../graphql/errors'
 import { PasswordUtils } from '../utils/password.utils'
 import { AuthCookies } from '../auth/auth-cookies'
 import { AuthService } from '../auth/auth.service'
@@ -91,7 +91,7 @@ export class UsersMutationResolver implements OnModuleInit {
           ...data
         }
       })
-    )
+    ).catch(ifAlreadyExists(userInputError(ERROR_MESSAGES.EMAIL_TAKEN)))
 
     await this.rateLimiter.reset('passwordCheckPerAccount', user.id)
 

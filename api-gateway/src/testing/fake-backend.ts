@@ -28,7 +28,13 @@ const fieldMatches = (value: unknown, filter: unknown): boolean => {
 }
 
 const matches = (row: Row, where: Row = {}): boolean =>
-  Object.entries(where).every(([key, condition]) => (key === 'AND' ? condition.every((clause: Row) => matches(row, clause)) : fieldMatches(row[key], condition)))
+  Object.entries(where).every(([key, condition]) => {
+    if (key === 'AND') return condition.every((clause: Row) => matches(row, clause))
+
+    if (key === 'OR') return condition.some((clause: Row) => matches(row, clause))
+
+    return fieldMatches(row[key], condition)
+  })
 
 const parse = (where?: string): Row => (where ? JSON.parse(where) : {})
 

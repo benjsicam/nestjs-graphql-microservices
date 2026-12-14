@@ -10,7 +10,7 @@ import { PinoLogger } from 'nestjs-pino'
 import { AuthCookies } from './auth-cookies'
 import { AuthService, RefreshSession } from './auth.service'
 import { PASSWORD_RESET_TTL_MINUTES, PasswordResets } from './password-resets'
-import { RateLimiter, accountKey } from './rate-limiter'
+import { RateLimitName, RateLimiter, accountKey } from './rate-limiter'
 import { RefreshAuthGuard } from './refresh-auth.guard'
 import { CurrentUser } from './user.decorator'
 
@@ -18,7 +18,7 @@ import { IUsersService } from '../users/users.interface'
 import { User, UserPayload } from '../users/user.model'
 import { SignupUserInput, LoginUserInput, ForgotPasswordInput, ResetPasswordInput } from '../users/user.inputs'
 
-import { ifNotFound, userInputError, ERROR_MESSAGES } from '../graphql/errors'
+import { ifAlreadyExists, ifNotFound, userInputError, ERROR_MESSAGES } from '../graphql/errors'
 import { Mailer } from '../mailer/mailer'
 import { PasswordUtils } from '../utils/password.utils'
 import { USERS_SERVICE_CLIENT, USERS_SERVICE } from '../users/users.constants'
@@ -65,14 +65,18 @@ export class AuthResolver implements OnModuleInit {
 
     if (count >= 1) throw userInputError(ERROR_MESSAGES.EMAIL_TAKEN)
 
+    // The users service's unique index on email refuses a signup that raced another for the same email
     const user: User = await lastValueFrom(
       this.usersService.create({
         ...data,
         password: await this.passwordUtils.hash(data.password)
       })
-    )
+    ).catch(ifAlreadyExists(userInputError(ERROR_MESSAGES.EMAIL_TAKEN)))
 
     void this.mailer.send('welcome', user.email, { name: user.name })
+
+    // The account's creator is the viewer of the payload, which then shows them their own email
+    context.req.user = user
 
     return { user }
   }
@@ -81,19 +85,39 @@ export class AuthResolver implements OnModuleInit {
   async login(@Context() context: any, @Args('data') data: LoginUserInput): Promise<UserPayload> {
     const { res } = context
     const account = accountKey(data.email)
+    const ip = this.clientIp(context)
+    const failures: [RateLimitName, string][] = [
+      ['loginFailuresPerAccountAndIp', `${account}:${ip}`],
+      ['loginFailuresPerAccount', account]
+    ]
 
-    // Counted before the account is looked up, and the same for every email, known or not
-    await this.rateLimiter.consume(['loginPerIp', this.clientIp(context)], ['loginPerAccount', account])
+    // Checked before the account is looked up, and the same for every email, known or not. Each attempt reserves a
+    // failure against the account at once, so that parallel attempts cannot all pass a limit that none has reached
+    // yet; a login that works gives its reservation back (with the counts cleared), so that only failures count
+    await this.rateLimiter.consume(['loginPerIp', ip])
+    await this.rateLimiter.reserve(...failures)
 
     // An unknown email gets the same answer, after the same work, as a wrong password, so that neither the message
     // nor the response time tells whether an account exists
-    const user: any = await lastValueFrom(
-      this.usersService.findFirst({
-        where: JSON.stringify({ email: data.email })
-      })
-    ).catch(ifNotFound(undefined))
+    let user: any
+    let isSame: boolean
+    let version: number | undefined
 
-    const isSame: boolean = await this.passwordUtils.compare(data.password, isEmpty(user) ? await this.passwordUtils.dummyHash() : user.password)
+    try {
+      user = await lastValueFrom(
+        this.usersService.findFirst({
+          where: JSON.stringify({ email: data.email })
+        })
+      ).catch(ifNotFound(undefined))
+
+      // Read before the password is checked: a reset that changes the password after the lookup revokes this version
+      version = isEmpty(user) ? undefined : await this.authService.tokenVersion(user.id)
+      isSame = await this.passwordUtils.compare(data.password, isEmpty(user) ? await this.passwordUtils.dummyHash() : user.password)
+    } catch (error) {
+      // Not a failed login, but a failed check: it does not count against the account
+      await this.rateLimiter.release(...failures).catch((releaseError: unknown) => this.logger.error({ err: releaseError }, 'Failed to release a login reservation'))
+      throw error
+    }
 
     if (isEmpty(user) || !isSame) {
       // The account key (a hash of the email) ties failures together without keeping the email in the logs
@@ -101,11 +125,14 @@ export class AuthResolver implements OnModuleInit {
       throw userInputError(ERROR_MESSAGES.LOGIN_FAILED)
     }
 
-    await this.rateLimiter.reset('loginPerAccount', account)
+    await Promise.all(failures.map(([name, key]) => this.rateLimiter.reset(name, key)))
 
-    const { accessToken, refreshToken } = await this.authService.startSession(user)
+    const { accessToken, refreshToken } = await this.authService.startSession(user, version)
 
     this.authCookies.set(res, accessToken, refreshToken)
+
+    // Signed in from here on: the payload shows the user their own email
+    context.req.user = user
 
     return { user }
   }
@@ -168,29 +195,41 @@ export class AuthResolver implements OnModuleInit {
     // Before the token is used up, so that a typo does not cost the user their link
     if (data.newPassword !== data.confirmPassword) throw userInputError(ERROR_MESSAGES.RESET_PASSWORD_FAILED)
 
+    // Also before the token is used up, and before anyone is signed out: a password that is too short changes nothing
+    const passwordHash = await this.passwordUtils.hash(data.newPassword)
+
     const invalidLink = userInputError(ERROR_MESSAGES.INVALID_RESET_LINK)
-    const userId = await this.passwordResets.consume(data.token)
+    const claim = await this.passwordResets.consume(data.token)
 
-    if (!userId) throw invalidLink
+    if (!claim) throw invalidLink
 
-    // Every session and access token ends before the password changes: if Redis fails, the password stays as it was,
-    // rather than changing while stolen sessions carry on
-    await this.authService.revokeSessions(userId)
+    const { userId } = claim
+    let user: User | undefined
 
-    const user: User | undefined = await lastValueFrom(
-      this.usersService.update({
-        id: userId,
-        data: {
-          password: await this.passwordUtils.hash(data.newPassword)
-        }
-      })
-    ).catch(ifNotFound(undefined))
+    try {
+      // Every session and access token ends before the password changes: if Redis fails, the password stays as it
+      // was, rather than changing while stolen sessions carry on
+      await this.authService.revokeSessions(userId)
+
+      user = await lastValueFrom(this.usersService.update({ id: userId, data: { password: passwordHash } })).catch(ifNotFound(undefined))
+    } catch (error) {
+      // The password did not change: the link works again, until its deadline, so that the user can retry
+      await claim.restore().catch((restoreError: unknown) => this.logger.error({ err: restoreError }, 'Failed to restore a password reset link'))
+      throw error
+    }
+
+    await claim.discard().catch((discardError: unknown) => this.logger.error({ err: discardError }, 'Failed to discard a used password reset link'))
 
     // The account was deleted since the link was sent
     if (!user) throw invalidLink
 
+    // And again once it has: a login that checked the old password while it was changing gets no lasting session
+    await this.authService.revokeSessions(userId)
+
     // Whoever locked the account out with wrong passwords no longer stops its owner from logging in
-    await this.rateLimiter.reset('loginPerAccount', accountKey(user.email))
+    const account = accountKey(user.email)
+
+    await Promise.all([this.rateLimiter.reset('loginFailuresPerAccount', account), this.rateLimiter.reset('loginFailuresPerAccountAndIp', `${account}:${this.clientIp(context)}`)])
 
     void this.mailer.send('password-changed', user.email, { name: user.name })
 

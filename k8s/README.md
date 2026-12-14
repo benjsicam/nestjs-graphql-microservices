@@ -97,7 +97,7 @@ The gateway gets the most CPU because it parses and validates every GraphQL quer
 * The **HPA scales on CPU only** (65-75% of the request). Request-serving Node.js work is CPU bound, and CPU tracks load closely.
 * The **VPA controls memory only** (`controlledResources: [memory]`), in `InPlaceOrRecreate` mode. Memory is a poor HPA signal for Node.js anyway, since V8 doesn't hand freed heap back, so memory-based scale-down rarely happens.
 * CPU has a request and no limit, which avoids CFS throttling latency; memory has limit = request, and the VPA keeps that ratio.
-* `NODE_OPTIONS=--max-old-space-size-percentage=75` sizes the V8 heap from the container's memory limit. Without it Node 24 picks a 259 MiB heap inside a 256 MiB container and gets OOM-killed instead of collecting garbage; with it the heap is 195 MiB and follows the VPA.
+* `NODE_OPTIONS=--max-old-space-size-percentage=75` sizes the V8 heap from the container's memory limit. Without it Node picks a 259 MiB heap inside a 256 MiB container and gets OOM-killed instead of collecting garbage; with it the heap is 195 MiB and follows the VPA.
 * V8 sets its heap size at startup, so `resizePolicy` restarts the container (not the pod) on a memory resize; CPU resizes need no restart.
 * HPA behavior scales up fast (double or +2 pods every 30 s) and down slowly (5-minute window, at most half the pods per minute).
 

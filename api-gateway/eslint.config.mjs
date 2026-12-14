@@ -1,6 +1,6 @@
 import eslint from '@eslint/js'
 import tseslint from 'typescript-eslint'
-import importPlugin from 'eslint-plugin-import'
+import { createNodeResolver, flatConfigs as importX } from 'eslint-plugin-import-x'
 import vitest from '@vitest/eslint-plugin'
 import prettierRecommended from 'eslint-plugin-prettier/recommended'
 import globals from 'globals'
@@ -9,9 +9,9 @@ export default tseslint.config(
   { ignores: ['dist/**', 'node_modules/**', 'coverage/**', 'eslint.config.mjs', 'vitest.config.mts'] },
   eslint.configs.recommended,
   tseslint.configs.recommended,
-  importPlugin.flatConfigs.errors,
-  importPlugin.flatConfigs.warnings,
-  importPlugin.flatConfigs.typescript,
+  importX.errors,
+  importX.warnings,
+  importX.typescript,
   vitest.configs.recommended,
   prettierRecommended,
   {
@@ -23,9 +23,7 @@ export default tseslint.config(
       }
     },
     settings: {
-      'import/resolver': {
-        node: { extensions: ['.js', '.ts'] }
-      }
+      'import-x/resolver-next': [createNodeResolver({ extensions: ['.js', '.ts'] })]
     },
     rules: {
       '@typescript-eslint/ban-ts-comment': 'off',
@@ -34,13 +32,10 @@ export default tseslint.config(
       '@typescript-eslint/no-explicit-any': 'off',
       '@typescript-eslint/no-unused-vars': ['error', { args: 'none' }],
       'class-methods-use-this': 'off',
-      'import/prefer-default-export': 'off',
+      'import-x/prefer-default-export': 'off',
       // Specs share assertions as expect* helpers (e.g. expectUnauthorized)
       'vitest/expect-expect': ['warn', { assertFunctionNames: ['expect', 'expect*'] }],
-      // The node resolver doesn't read package.json "exports", which is the only way to reach graphql-ws/use/ws.
-      // TypeScript still checks the import.
-      'import/no-unresolved': ['error', { ignore: ['^graphql-ws/use/'] }],
-      'import/extensions': ['error', 'ignorePackages', { js: 'never', jsx: 'never', ts: 'never', tsx: 'never' }],
+      'import-x/extensions': ['error', 'ignorePackages', { js: 'never', jsx: 'never', ts: 'never', tsx: 'never' }],
       'prettier/prettier': [
         'error',
         {

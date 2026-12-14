@@ -1,6 +1,6 @@
 {
   "compilerOptions": {
-    "module": "commonjs",
+    "module": "node20",
     "declaration": true,
     "removeComments": true,
     "esModuleInterop": true,

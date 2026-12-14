@@ -1,4 +1,4 @@
-FROM node:24-alpine AS build
+FROM node:26-alpine AS build
 
 WORKDIR /usr/share/api-gateway
 
@@ -11,7 +11,7 @@ COPY src ./src
 
 RUN npm run build && npm prune --omit=dev
 
-FROM node:24-alpine
+FROM node:26-alpine
 
 WORKDIR /usr/share/api-gateway
 

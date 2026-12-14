@@ -414,8 +414,8 @@ export const PostCommentsDocument = new TypedDocumentString(`
   comments(
     first: $first
     after: $after
-    where: {post: {equals: $post}}
-    orderBy: [{createdAt: asc}]
+    where: { post: { equals: $post } }
+    orderBy: [{ createdAt: asc }]
   ) {
     edges {
       node {
@@ -443,7 +443,7 @@ fragment PageInfoFields on PageInfo {
 }`) as unknown as TypedDocumentString<PostCommentsQuery, PostCommentsQueryVariables>;
 export const CommentCountDocument = new TypedDocumentString(`
     query CommentCount($post: ID!) {
-  commentCount(where: {post: {equals: $post}})
+  commentCount(where: { post: { equals: $post } })
 }
     `) as unknown as TypedDocumentString<CommentCountQuery, CommentCountQueryVariables>;
 export const CreateCommentDocument = new TypedDocumentString(`
@@ -520,8 +520,8 @@ export const FeedDocument = new TypedDocumentString(`
     first: $first
     after: $after
     q: $q
-    where: {published: {equals: true}}
-    orderBy: [{createdAt: desc}]
+    where: { published: { equals: true } }
+    orderBy: [{ createdAt: desc }]
   ) {
     edges {
       node {
@@ -551,7 +551,7 @@ fragment PostFields on Post {
 }`) as unknown as TypedDocumentString<FeedQuery, FeedQueryVariables>;
 export const MyPostsDocument = new TypedDocumentString(`
     query MyPosts($first: Int!, $after: String) {
-  myPosts(first: $first, after: $after, orderBy: [{createdAt: desc}]) {
+  myPosts(first: $first, after: $after, orderBy: [{ createdAt: desc }]) {
     edges {
       node {
         ...PostFields
@@ -670,8 +670,8 @@ export const UserProfileDocument = new TypedDocumentString(`
     posts(
       first: $first
       after: $after
-      where: {published: {equals: true}}
-      orderBy: [{createdAt: desc}]
+      where: { published: { equals: true } }
+      orderBy: [{ createdAt: desc }]
     ) {
       edges {
         node {

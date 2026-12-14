@@ -30,7 +30,7 @@
     "@nestjs/microservices": "^12.6.3",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
-    "ioredis": "^5.11.1",
+    "ioredis": "^6.1.1",
     "lodash": "^4.18.1",
     "nestjs-pino": "^5.3.2",
     "pg": "^8.23.1",
@@ -42,31 +42,35 @@
     "rxjs": "^7.8.2"
   },
   "devDependencies": {
-    "@eslint/js": "^9.39.5",
-    "@faker-js/faker": "^9.9.0",
+    "@eslint/js": "^10.0.1",
+    "@faker-js/faker": "^10.6.0",
     "@nestjs/cli": "^12.0.15",
     "@nestjs/schematics": "^12.0.17",
     "@nestjs/testing": "^12.6.3",
     "@swc/cli": "^0.8.2",
     "@swc/core": "^1.16.30",
     "@types/lodash": "^4.17.28",
-    "@types/node": "^24.19.4",
+    "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "^5.1.2",
     "@vitest/eslint-plugin": "^1.6.28",
     "cpy-cli": "^7.0.0",
-    "eslint": "^9.39.5",
-    "eslint-config-prettier": "^10.1.9",
-    "eslint-plugin-import": "^2.32.0",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-import-x": "^4.20.1",
     "eslint-plugin-prettier": "^5.5.7",
     "globals": "^17.15.0",
     "ioredis-mock": "^9.0.0",
-    "prettier": "^3.6.2",
-    "rimraf": "^6.1.4",
+    "prettier": "^3.10.2",
+    "rimraf": "^6.1.5",
     "ts-node": "^10.9.2",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.75.0",
     "unplugin-swc": "^2.0.0",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "effect": "^3.22.6",
+    "minimatch": "^11.0.13"
   },
   "repository": {
     "type": "git",
@@ -79,6 +83,6 @@
   },
   "homepage": "https://github.com/benjsicam/full-stack-react-nestjs-graphql-microservices#readme",
   "engines": {
-    "node": ">=24.9"
+    "node": ">=26"
   }
 }

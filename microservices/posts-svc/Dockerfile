@@ -1,4 +1,4 @@
-FROM node:24-alpine AS build
+FROM node:26-alpine AS build
 
 WORKDIR /usr/share/posts-svc
 
@@ -13,7 +13,7 @@ COPY src ./src
 
 RUN npm run build && npm prune --omit=dev
 
-FROM node:24-alpine
+FROM node:26-alpine
 
 ARG TARGETARCH=amd64
 ARG GRPC_HEALTH_PROBE_VERSION=v0.4.64

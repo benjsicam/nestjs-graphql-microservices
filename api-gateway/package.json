@@ -13,6 +13,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
+    "schema:update": "vitest run src/graphql/schema.spec.ts --update",
     "copy:protos": "cpy '../_proto/*.proto' ./src/_proto",
     "typecheck": "tsc --noEmit --incremental false -p tsconfig.json"
   },

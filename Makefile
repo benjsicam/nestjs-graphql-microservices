@@ -1,4 +1,4 @@
-# Root tasks for the API gateway and microservices.
+# Root tasks for the web app, the API gateway and the microservices.
 # Run `make help` to list them.
 
 SHELL := /bin/bash
@@ -8,22 +8,28 @@ SHELL := /bin/bash
 # The steps of `start` must run in order, even under `make -j`.
 .NOTPARALLEL:
 
-PACKAGES := \
+# The packages that talk gRPC, and so need the shared .proto files
+SERVICE_PACKAGES := \
 	api-gateway \
 	microservices/comments-svc \
 	microservices/mailer-svc \
 	microservices/posts-svc \
 	microservices/users-svc
 
+PACKAGES := $(SERVICE_PACKAGES) web-app
+
 PROTOC_GEN_DOC_IMAGE ?= pseudomuto/protoc-gen-doc
 
-# Runs an npm command in every package, stopping at the first failure.
-define in_each_package
-	@for pkg in $(PACKAGES); do \
-		echo "==> $$pkg: npm $(1)"; \
-		(cd "$$pkg" && npm $(1)); \
+# Runs an npm command in every package of a list, stopping at the first failure.
+define in_each
+	@for pkg in $(1); do \
+		echo "==> $$pkg: npm $(2)"; \
+		(cd "$$pkg" && npm $(2)); \
 	done
 endef
+
+# Runs an npm command in every package.
+in_each_package = $(call in_each,$(PACKAGES),$(1))
 
 .PHONY: help
 help: ## List the available targets
@@ -39,19 +45,28 @@ lint: ## Lint every package and fix what ESLint can fix
 	$(call in_each_package,run lint:fix)
 
 .PHONY: copy-protos
-copy-protos: ## Copy the shared .proto files from _proto into every package
-	$(call in_each_package,run copy:protos)
+copy-protos: ## Copy the shared .proto files from _proto into every gRPC package
+	$(call in_each,$(SERVICE_PACKAGES),run copy:protos)
 
 .PHONY: build
 build: copy-protos ## Copy the protos and compile every package
 	$(call in_each_package,run build)
+
+.PHONY: schema
+schema: ## Write the gateway's schema to api-gateway/schema.graphql and regenerate the web app's GraphQL types
+	cd api-gateway && npm run schema:update
+	cd web-app && npm run codegen
+
+.PHONY: web-dev
+web-dev: ## Run the web app's dev server on http://localhost:5173, with /graphql forwarded to the gateway on :3000
+	cd web-app && npm run dev
 
 .PHONY: docker-build
 docker-build: ## Build the Docker images
 	docker compose build
 
 .PHONY: docker-start
-docker-start: ## Start all containers with Docker Compose
+docker-start: ## Start all containers with Docker Compose (the web app on http://localhost:8080)
 	docker compose up
 
 .PHONY: docker-teardown

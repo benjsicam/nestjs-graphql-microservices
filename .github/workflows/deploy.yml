@@ -1,6 +1,6 @@
 name: Deploy
 
-# Builds the five images, pushes them to GitHub Container Registry and rolls them out
+# Builds the six images, pushes them to GitHub Container Registry and rolls them out
 # to dev, then staging, then prod. It starts once CI has passed for a push to master,
 # or by hand (Actions > Deploy > Run workflow) for the commit at the tip of master.
 # Staging and prod wait for whatever protection rules their GitHub Environments have,
@@ -56,6 +56,8 @@ jobs:
             context: microservices/comments-svc
           - image: mailer-svc
             context: microservices/mailer-svc
+          - image: web-app
+            context: web-app
     env:
       SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
     steps:

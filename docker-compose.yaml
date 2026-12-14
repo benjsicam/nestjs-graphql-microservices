@@ -238,6 +238,28 @@ services:
       start_period: 15s
     restart: "on-failure"
 
+  # The web app: its built files, and /graphql forwarded to the gateway, on one origin (http://localhost:8080)
+  web-app:
+    image: "web-app:dev"
+    container_name: "web-app"
+    build:
+      context: "./web-app"
+    networks:
+      - "frontend"
+    ports:
+      - "8080:8080"
+    volumes:
+      - "./web-app/nginx/graphql-proxy.conf:/etc/nginx/conf.d/locations/graphql-proxy.conf:ro"
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: "on-failure"
+
   comments-pgbouncer:
     <<: *pgbouncer
     container_name: "comments-pgbouncer"

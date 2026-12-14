@@ -1,0 +1,360 @@
+input BoolFilter {
+  equals: Boolean
+  not: BoolFilter
+}
+
+type Comment {
+  author: User!
+  createdAt: DateTime!
+  id: ID!
+  post: Post!
+  text: String!
+  updatedAt: DateTime!
+  version: Int!
+}
+
+type CommentEdge {
+  cursor: String!
+  node: Comment!
+}
+
+input CommentOrderByInput {
+  author: SortOrder
+  createdAt: SortOrder
+  id: SortOrder
+  post: SortOrder
+  text: SortOrder
+  updatedAt: SortOrder
+  version: SortOrder
+}
+
+type CommentPayload {
+  comment: Comment
+  errors: [ErrorPayload]
+}
+
+input CommentWhereInput {
+  AND: [CommentWhereInput!]
+  NOT: [CommentWhereInput!]
+  OR: [CommentWhereInput!]
+  author: UuidFilter
+  createdAt: DateTimeFilter
+  id: UuidFilter
+  post: UuidFilter
+  text: StringFilter
+  updatedAt: DateTimeFilter
+  version: IntFilter
+}
+
+type CommentsConnection {
+  edges: [CommentEdge!]!
+  pageInfo: PageInfo!
+}
+
+input CreateCommentInput {
+  post: ID!
+  text: String!
+}
+
+input CreatePostInput {
+  body: String!
+  published: Boolean!
+  title: String!
+}
+
+"""
+A date-time string at UTC, such as 2007-12-03T10:15:30Z, compliant with the `date-time` format outlined in section 5.6 of the RFC 3339 profile of the ISO 8601 standard for representation of dates and times using the Gregorian calendar.
+"""
+scalar DateTime
+
+input DateTimeFilter {
+  equals: DateTime
+  gt: DateTime
+  gte: DateTime
+  in: [DateTime!]
+  lt: DateTime
+  lte: DateTime
+  not: DateTimeFilter
+  notIn: [DateTime!]
+}
+
+type DeleteAccountPayload {
+  count: Int
+  errors: [ErrorPayload]
+}
+
+type DeleteCommentPayload {
+  count: Int
+  errors: [ErrorPayload]
+}
+
+type DeletePostPayload {
+  count: Int
+  errors: [ErrorPayload]
+}
+
+"""
+A field whose value conforms to the standard internet email address format as specified in HTML Spec: https://html.spec.whatwg.org/multipage/input.html#valid-e-mail-address.
+"""
+scalar EmailAddress @specifiedBy(url: "https://html.spec.whatwg.org/multipage/input.html#valid-e-mail-address")
+
+type ErrorPayload {
+  field: String
+  message: [String]
+}
+
+input ForgotPasswordInput {
+  email: EmailAddress!
+}
+
+input IntFilter {
+  equals: Int
+  gt: Int
+  gte: Int
+  in: [Int!]
+  lt: Int
+  lte: Int
+  not: IntFilter
+  notIn: [Int!]
+}
+
+input LoginUserInput {
+  email: EmailAddress!
+  password: String!
+}
+
+type Mutation {
+  createComment(data: CreateCommentInput!): CommentPayload!
+  createPost(data: CreatePostInput!): PostPayload!
+  deleteAccount: DeleteAccountPayload!
+  deleteComment(id: ID!): DeleteCommentPayload!
+  deletePost(id: ID!): DeletePostPayload!
+  forgotPassword(data: ForgotPasswordInput!): Boolean!
+  login(data: LoginUserInput!): UserPayload!
+  logout: Boolean!
+  refreshToken: UserPayload!
+  resetPassword(data: ResetPasswordInput!): Boolean!
+  signup(data: SignupUserInput!): UserPayload!
+  updateComment(data: UpdateCommentInput!, id: ID!): CommentPayload!
+  updateEmail(data: UpdateEmailInput): UserPayload!
+  updatePassword(data: UpdatePasswordInput): UserPayload!
+  updatePost(data: UpdatePostInput!, id: ID!): PostPayload!
+  updateProfile(data: UpdateProfileInput!): UserPayload!
+}
+
+input NestedStringFilter {
+  contains: String
+  endsWith: String
+  equals: String
+  gt: String
+  gte: String
+  in: [String!]
+  lt: String
+  lte: String
+  not: NestedStringFilter
+  notIn: [String!]
+  startsWith: String
+}
+
+type PageInfo {
+  endCursor: String!
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+  startCursor: String!
+}
+
+type Post {
+  author: User!
+  body: String!
+  comments(after: String, before: String, first: Int, last: Int, orderBy: [CommentOrderByInput!], q: String, where: CommentWhereInput): CommentsConnection
+  createdAt: DateTime!
+  id: ID!
+  published: Boolean!
+  title: String!
+  updatedAt: DateTime!
+  version: Int!
+}
+
+type PostEdge {
+  cursor: String!
+  node: Post!
+}
+
+input PostOrderByInput {
+  author: SortOrder
+  body: SortOrder
+  createdAt: SortOrder
+  id: SortOrder
+  published: SortOrder
+  title: SortOrder
+  updatedAt: SortOrder
+  version: SortOrder
+}
+
+type PostPayload {
+  errors: [ErrorPayload]
+  post: Post
+}
+
+input PostWhereInput {
+  AND: [PostWhereInput!]
+  NOT: [PostWhereInput!]
+  OR: [PostWhereInput!]
+  author: UuidFilter
+  body: StringFilter
+  createdAt: DateTimeFilter
+  id: UuidFilter
+  published: BoolFilter
+  title: StringFilter
+  updatedAt: DateTimeFilter
+  version: IntFilter
+}
+
+type PostsConnection {
+  edges: [PostEdge!]!
+  pageInfo: PageInfo!
+}
+
+type Query {
+  commentCount(q: String, where: CommentWhereInput): Int!
+  comments(after: String, before: String, first: Int, last: Int, orderBy: [CommentOrderByInput!], q: String, where: CommentWhereInput): CommentsConnection
+  me: User!
+  myPosts(after: String, before: String, first: Int, last: Int, orderBy: [PostOrderByInput!], q: String, where: PostWhereInput): PostsConnection
+  post(id: ID!): Post!
+  postCount(q: String, where: PostWhereInput): Int!
+  posts(after: String, before: String, first: Int, last: Int, orderBy: [PostOrderByInput!], q: String, where: PostWhereInput): PostsConnection
+  user(id: ID!): User!
+  userCount(q: String, where: UserWhereInput): Int!
+  users(after: String, before: String, first: Int, last: Int, orderBy: [UserOrderByInput!], q: String, where: UserWhereInput): UsersConnection
+}
+
+enum QueryMode {
+  default
+  insensitive
+}
+
+input ResetPasswordInput {
+  confirmPassword: String!
+  newPassword: String!
+
+  """The token of the password reset link"""
+  token: String!
+}
+
+input SignupUserInput {
+  age: UnsignedInt
+  email: EmailAddress!
+  name: String!
+  password: String!
+}
+
+enum SortOrder {
+  asc
+  desc
+}
+
+input StringFilter {
+  contains: String
+  endsWith: String
+  equals: String
+  gt: String
+  gte: String
+  in: [String!]
+  lt: String
+  lte: String
+  mode: QueryMode
+  not: NestedStringFilter
+  notIn: [String!]
+  startsWith: String
+}
+
+type Subscription {
+  commentAdded(post: ID!): Comment!
+  postAdded: Post!
+}
+
+"""Integers that will have a value of 0 or more."""
+scalar UnsignedInt
+
+input UpdateCommentInput {
+  text: String
+}
+
+input UpdateEmailInput {
+  currentPassword: String!
+  email: EmailAddress!
+}
+
+input UpdatePasswordInput {
+  confirmPassword: String!
+  currentPassword: String!
+  newPassword: String!
+}
+
+input UpdatePostInput {
+  body: String
+  published: Boolean
+  title: String
+}
+
+input UpdateProfileInput {
+  age: UnsignedInt
+  name: String
+}
+
+type User {
+  age: UnsignedInt
+  comments(after: String, before: String, first: Int, last: Int, orderBy: [CommentOrderByInput!], q: String, where: CommentWhereInput): CommentsConnection
+  createdAt: DateTime!
+  email: EmailAddress!
+  id: ID!
+  name: String!
+  posts(after: String, before: String, first: Int, last: Int, orderBy: [PostOrderByInput!], q: String, where: PostWhereInput): PostsConnection
+  updatedAt: DateTime!
+  version: Int!
+}
+
+type UserEdge {
+  cursor: String!
+  node: User!
+}
+
+input UserOrderByInput {
+  age: SortOrder
+  createdAt: SortOrder
+  email: SortOrder
+  id: SortOrder
+  name: SortOrder
+  updatedAt: SortOrder
+  version: SortOrder
+}
+
+type UserPayload {
+  errors: [ErrorPayload]
+  user: User
+}
+
+input UserWhereInput {
+  AND: [UserWhereInput!]
+  NOT: [UserWhereInput!]
+  OR: [UserWhereInput!]
+  age: IntFilter
+  createdAt: DateTimeFilter
+  email: StringFilter
+  id: UuidFilter
+  name: StringFilter
+  updatedAt: DateTimeFilter
+  version: IntFilter
+}
+
+type UsersConnection {
+  edges: [UserEdge!]!
+  pageInfo: PageInfo!
+}
+
+input UuidFilter {
+  equals: ID
+  in: [ID!]
+  not: UuidFilter
+  notIn: [ID!]
+}

@@ -33,6 +33,9 @@ images:
   - name: mailer-svc
     newName: ghcr.io/benjsicam/nestjs-graphql-microservices/mailer-svc
     newTag: latest
+  - name: web-app
+    newName: ghcr.io/benjsicam/nestjs-graphql-microservices/web-app
+    newTag: latest
 
 # The Deploy workflow writes secrets/*.env from the GitHub Environment's DATABASE_ENV,
 # CACHE_ENV, ENTITY_CACHE_ENV, JWT_ENV and SMTP_ENV secrets. To apply by hand, copy
@@ -40,6 +43,14 @@ images:
 # git-ignored). The generated names carry a content hash, so changing a secret rolls
 # the pods that use it. For production, prefer an operator such as External Secrets
 # that syncs from a vault, and drop this block.
+# Password reset links lead to the web app's page on this environment's host
+# (see route-patch.yaml).
+configMapGenerator:
+  - name: api-gateway
+    behavior: merge
+    literals:
+      - PASSWORD_RESET_URL=https://stg.app.example.com/reset-password
+
 secretGenerator:
   - name: database
     envs:

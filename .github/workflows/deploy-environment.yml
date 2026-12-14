@@ -126,7 +126,7 @@ jobs:
           SHA: ${{ inputs.sha }}
         run: |
           registry="ghcr.io/${GITHUB_REPOSITORY,,}"
-          for image in api-gateway users-svc posts-svc comments-svc mailer-svc; do
+          for image in web-app api-gateway users-svc posts-svc comments-svc mailer-svc; do
             kustomize edit set image "${image}=${registry}/${image}:${SHA}"
           done
 

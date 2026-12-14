@@ -1212,7 +1212,7 @@ describe('API gateway (end to end)', () => {
         )
       })
 
-    it('publishes new posts and the comments of the subscribed post', async () => {
+    it('publishes new published posts, never drafts, and the comments of the subscribed post', async () => {
       const { cookie } = await signupAndLogin()
 
       client = createClient({ url: url.replace('http', 'ws'), webSocketImpl: WebSocket, lazy: false })
@@ -1221,6 +1221,7 @@ describe('API gateway (end to end)', () => {
 
       await new Promise((resolve) => setTimeout(resolve, 100))
 
+      await gql('mutation($data: CreatePostInput!) { createPost(data: $data) { post { id } } }', { data: { title: 'Draft', body: 'Secret', published: false } }, cookie)
       const created = await gql('mutation($data: CreatePostInput!) { createPost(data: $data) { post { id } } }', { data: { title: 'Live', body: 'Post', published: true } }, cookie)
       const postId = created.body.data.createPost.post.id
 

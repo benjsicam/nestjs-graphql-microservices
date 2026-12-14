@@ -43,8 +43,8 @@ export class PostsMutationResolver implements OnModuleInit {
       })
     )
 
-    // Drafts are not announced: postAdded fires when a post becomes public
-    if (post.published) this.pubSubService.publish(POST_ADDED, post)
+    // postAdded is open to everyone, so a draft must never reach it
+    if (post.published) await this.pubSubService.publish(POST_ADDED, post)
 
     return { post }
   }
@@ -71,7 +71,7 @@ export class PostsMutationResolver implements OnModuleInit {
       )
     )
 
-    if (wasDraft && post.published) this.pubSubService.publish(POST_ADDED, post)
+    if (wasDraft && post.published) await this.pubSubService.publish(POST_ADDED, post)
 
     return { post }
   }

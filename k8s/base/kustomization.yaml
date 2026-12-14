@@ -13,6 +13,7 @@ labels:
 
 resources:
   - network-policies.yaml
+  - web-app
   - api-gateway
   - users-svc
   - posts-svc

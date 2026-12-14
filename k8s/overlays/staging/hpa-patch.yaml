@@ -38,3 +38,11 @@ metadata:
 spec:
   minReplicas: 2
   maxReplicas: 3
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: web-app
+spec:
+  minReplicas: 2
+  maxReplicas: 4

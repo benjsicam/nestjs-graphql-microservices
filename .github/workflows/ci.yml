@@ -122,15 +122,61 @@ jobs:
           path: ${{ matrix.package }}/coverage/
           if-no-files-found: ignore
 
+  web-app:
+    name: Test web-app
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web-app
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web-app/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Type check
+        run: npm run typecheck
+
+      # The operations' types are generated from api-gateway/schema.graphql, which the gateway's tests keep current:
+      # fails when an operation no longer fits the schema, or the committed types are out of date (run `make schema`).
+      - name: GraphQL types are current
+        run: |
+          npm run codegen
+          git diff --exit-code -- src/graphql/generated
+
+      # Vitest fails the run when statements, branches, functions or lines drop below 90% (see vite.config.ts).
+      - name: Unit tests with coverage
+        run: npm run test:coverage
+
+      - name: Build
+        run: npm run build
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-web-app
+          path: web-app/coverage/
+          if-no-files-found: ignore
+
   docker:
     name: Docker compose health checks
     runs-on: ubuntu-latest
-    needs: test
+    needs: [test, web-app]
     steps:
       - uses: actions/checkout@v7
 
       # --wait returns only once every service with a healthcheck reports healthy,
-      # so this fails if any gRPC health probe or the gateway's /readyz check fails.
+      # so this fails if any gRPC health probe, the gateway's /readyz or the web app's /healthz check fails.
       - name: Build and start the stack
         run: docker compose up --build --detach --wait --wait-timeout 300
 
@@ -143,6 +189,16 @@ jobs:
             -H 'content-type: application/json' \
             -d '{"query":"mutation { signup(data: { name: \"CI\", email: \"ci@example.com\", password: \"ci-password-1\" }) { user { id email } } }"}' \
             | tee /dev/stderr | grep -q '"email":"ci@example.com"'
+
+      # The web app's nginx serves its pages and forwards /graphql to the gateway, on one origin
+      - name: Web app smoke test
+        run: |
+          curl --fail --silent --show-error http://localhost:8080/healthz
+          curl --fail --silent --show-error http://localhost:8080/posts/any | grep -q '<div id="root">'
+          curl --fail --silent --show-error http://localhost:8080/graphql \
+            -H 'content-type: application/json' \
+            -d '{"query":"{ postCount }"}' \
+            | tee /dev/stderr | grep -q '"postCount"'
 
       - name: Show service status and logs
         if: always()

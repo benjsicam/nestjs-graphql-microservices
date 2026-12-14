@@ -91,22 +91,33 @@ export class AuthResolver implements OnModuleInit {
       ['loginFailuresPerAccount', account]
     ]
 
-    // Counted before the account is looked up, and the same for every email, known or not, in one atomic step per
-    // limit, so that parallel attempts cannot all slip under a limit. Each attempt counts as a failure until its
-    // password proves right: a login that works then clears the account's counts, so only failures add up
-    await this.rateLimiter.consume(['loginPerIp', ip], ...failures)
+    // Checked before the account is looked up, and the same for every email, known or not. Each attempt reserves a
+    // failure against the account at once, so that parallel attempts cannot all pass a limit that none has reached
+    // yet; a login that works gives its reservation back (with the counts cleared), so that only failures count
+    await this.rateLimiter.consume(['loginPerIp', ip])
+    await this.rateLimiter.reserve(...failures)
 
     // An unknown email gets the same answer, after the same work, as a wrong password, so that neither the message
     // nor the response time tells whether an account exists
-    const user: any = await lastValueFrom(
-      this.usersService.findFirst({
-        where: JSON.stringify({ email: data.email })
-      })
-    ).catch(ifNotFound(undefined))
+    let user: any
+    let isSame: boolean
+    let version: number | undefined
 
-    // Read before the password is checked: a reset that changes the password after the lookup revokes this version
-    const version = isEmpty(user) ? undefined : await this.authService.tokenVersion(user.id)
-    const isSame: boolean = await this.passwordUtils.compare(data.password, isEmpty(user) ? await this.passwordUtils.dummyHash() : user.password)
+    try {
+      user = await lastValueFrom(
+        this.usersService.findFirst({
+          where: JSON.stringify({ email: data.email })
+        })
+      ).catch(ifNotFound(undefined))
+
+      // Read before the password is checked: a reset that changes the password after the lookup revokes this version
+      version = isEmpty(user) ? undefined : await this.authService.tokenVersion(user.id)
+      isSame = await this.passwordUtils.compare(data.password, isEmpty(user) ? await this.passwordUtils.dummyHash() : user.password)
+    } catch (error) {
+      // Not a failed login, but a failed check: it does not count against the account
+      await this.rateLimiter.release(...failures).catch((releaseError: unknown) => this.logger.error({ err: releaseError }, 'Failed to release a login reservation'))
+      throw error
+    }
 
     if (isEmpty(user) || !isSame) {
       // The account key (a hash of the email) ties failures together without keeping the email in the logs

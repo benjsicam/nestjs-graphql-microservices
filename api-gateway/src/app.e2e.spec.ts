@@ -15,6 +15,7 @@ import WebSocket from 'ws'
 
 import { RATE_LIMITS, accountKey } from './auth/rate-limiter'
 import { visibleTo } from './posts/post.model'
+import { PasswordUtils } from './utils/password.utils'
 import { currentRequestId } from './logging/request-context'
 import { LIMITS, limitRules } from './graphql/limits'
 import { CSRF_HEADER } from './graphql/security'
@@ -362,12 +363,6 @@ describe('API gateway (end to end)', () => {
 
     const clearedCookies = [expect.stringMatching(/^access-token=; Max-Age=0;/), expect.stringMatching(/^refresh-token=; Max-Age=0;/)]
 
-    it("shows the user their own email in a refresh's payload", async () => {
-      const { cookie } = await signupAndLogin()
-
-      expect((await gql('mutation { refreshToken { user { email } } }', {}, cookie)).body.data.refreshToken.user.email).toBe('jane@example.com')
-    })
-
     it('refreshes tokens with the refresh cookie, which then gives a new refresh token', async () => {
       const { user, cookie } = await signupAndLogin()
 
@@ -379,6 +374,11 @@ describe('API gateway (end to end)', () => {
       const second = await gql(REFRESH, {}, cookieHeader(first.cookies))
 
       expect(second.body.data.refreshToken.user.id).toBe(user.id)
+
+      // The payload is the user's own: it shows them their email
+      const third = await gql('mutation { refreshToken { user { id email } } }', {}, cookieHeader(second.cookies))
+
+      expect(third.body.data.refreshToken.user).toEqual({ id: user.id, email: user.email })
       expect(cookieHeader(second.cookies)).not.toBe(cookieHeader(first.cookies))
     })
 
@@ -608,6 +608,58 @@ describe('API gateway (end to end)', () => {
       expectLimited(await login('jane@example.com', 'correct horse battery', '10.0.3.2'))
     })
 
+    /** Makes each password check take a while, so that parallel logins are all in flight at once. */
+    const slowPasswordChecks = () => {
+      const passwordUtils = app.get(PasswordUtils, { strict: false })
+      const compare = passwordUtils.compare.bind(passwordUtils)
+
+      return vi.spyOn(passwordUtils, 'compare').mockImplementation(async (password, hash) => {
+        await new Promise((resolve) => setTimeout(resolve, 50))
+
+        return compare(password, hash)
+      })
+    }
+
+    it('does not let parallel wrong passwords from one address pass the limit together', async () => {
+      await signupAndLogin()
+
+      const { limit } = RATE_LIMITS.loginFailuresPerAccountAndIp
+      const slow = slowPasswordChecks()
+      const attempts = await Promise.all(Array.from({ length: limit + 5 }, () => login('jane@example.com', 'wrong password', '10.0.6.1'))).finally(() => slow.mockRestore())
+
+      expect(attempts.filter(({ response }) => response.status !== 429)).toHaveLength(limit)
+      attempts.filter(({ response }) => response.status === 429).forEach(expectLimited)
+      await expect(redis.get(`ratelimit:loginFailuresPerAccountAndIp:${accountKey('jane@example.com')}:10.0.6.1`)).resolves.toBe(String(limit))
+    })
+
+    it('does not let parallel wrong passwords from many addresses pass the account limit together', async () => {
+      await signupAndLogin()
+
+      const { limit, windowMs } = RATE_LIMITS.loginFailuresPerAccount
+
+      // Three failures short of the limit
+      await redis.set(`ratelimit:loginFailuresPerAccount:${accountKey('jane@example.com')}`, limit - 3, 'PX', windowMs)
+
+      const slow = slowPasswordChecks()
+      const attempts = await Promise.all(Array.from({ length: 10 }, (_, i) => login('jane@example.com', 'wrong password', `10.0.7.${i + 1}`))).finally(() => slow.mockRestore())
+
+      expect(attempts.filter(({ response }) => response.status !== 429)).toHaveLength(3)
+      await expect(redis.get(`ratelimit:loginFailuresPerAccount:${accountKey('jane@example.com')}`)).resolves.toBe(String(limit))
+    })
+
+    it('does not count a login that a service error ended against the account', async () => {
+      const findFirst = vi.spyOn(users, 'findFirst').mockImplementation(() => throwError(() => Object.assign(new Error('14 UNAVAILABLE'), { code: 14, details: 'No connection established' })))
+
+      try {
+        expect((await login('jane@example.com', 'wrong password', '10.0.8.1')).body.errors[0].extensions.code).toBe('INTERNAL_SERVER_ERROR')
+      } finally {
+        findFirst.mockRestore()
+      }
+
+      await expect(redis.get(`ratelimit:loginFailuresPerAccount:${accountKey('jane@example.com')}`)).resolves.toBe('0')
+      await expect(redis.get(`ratelimit:loginFailuresPerAccountAndIp:${accountKey('jane@example.com')}:10.0.8.1`)).resolves.toBe('0')
+    })
+
     it('does not count logins that work against the account', async () => {
       await signupAndLogin()
 
@@ -616,16 +668,6 @@ describe('API gateway (end to end)', () => {
       }
 
       expect((await login('jane@example.com', 'wrong password', '10.0.4.1')).body.errors[0].message).toBe('Unable to login')
-    })
-
-    it('holds the failure limit for parallel attempts too', async () => {
-      await signupAndLogin()
-
-      const { limit } = RATE_LIMITS.loginFailuresPerAccountAndIp
-      const results = await Promise.all(Array.from({ length: limit + 5 }, () => login('jane@example.com', 'wrong password', '10.0.8.1')))
-
-      expect(results.filter(({ response }) => response.status === 429)).toHaveLength(5)
-      expect(results.filter(({ body }) => body.errors?.[0].message === 'Unable to login')).toHaveLength(limit)
     })
 
     it("clears an account's failed attempts when it logs in", async () => {
@@ -1254,6 +1296,15 @@ describe('API gateway (end to end)', () => {
       expect((await gql(POST, { id: 'mine' })).body.errors[0].extensions.code).toBe('NOT_FOUND')
       expect((await gql(POST, { id: 'theirs' }, cookie)).body.errors[0].extensions.code).toBe('NOT_FOUND')
       expect((await gql(POST, { id: 'public' })).body.data.post.id).toBe('public')
+    })
+
+    it('shows a draft with no author to no one', async () => {
+      seed(posts, { id: 'orphan', title: 'Orphan draft', body: 'Body', published: false })
+
+      const POST = 'query($id: ID!) { post(id: $id) { id } }'
+
+      expect((await gql(POST, { id: 'orphan' })).body.errors[0].extensions.code).toBe('NOT_FOUND')
+      expect((await gql(POST, { id: 'orphan' }, cookie)).body.errors[0].extensions.code).toBe('NOT_FOUND')
     })
 
     it('asks a client with an access token that no longer works to refresh, rather than show it less', async () => {

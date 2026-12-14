@@ -274,23 +274,3 @@ The root `Makefile` holds the project-wide tasks. Run `make help` to list them. 
 | `make start` | `npm start` | Runs install, lint, build, docker-build and docker-start in order |
 | `make proto-docs` | `npm run docs:proto-gen` | Generates `docs/proto/docs.md` from the `.proto` files |
 | `make jwt-secret` | `npm run jwt:secret` | Prints a random secret for the `JWT_*_SECRET` variables |
-
-## Roadmap
-
-### API Gateway
-
-* [x] Add unit tests
-* [x] Add refresh token support
-* [ ] Add request/input data validation
-* [x] Improve logging
-* [x] Improve error handling
-* [x] Add DataLoader support
-
-### Microservices
-
-* [x] Add authorization
-* [ ] Add caching
-* [x] Add health checks
-* [x] Add unit tests
-* [x] Improve logging
-* [x] Improve error handling

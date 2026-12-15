@@ -34,7 +34,8 @@ const HEALTH_RPCS: string[] = Object.values(HEALTH_METHODS)
 export const diagLogLevel = (env: Env): DiagLogLevel => {
   const level = DiagLogLevel[env[OTEL_ENV.OTEL_LOG_LEVEL]?.trim().toUpperCase() as keyof typeof DiagLogLevel]
 
-  return level === undefined ? DEFAULT_DIAG_LEVEL : level
+  // Names only, as the specification has it: the enum also maps numbers back to names ("3" to "WARN")
+  return typeof level === 'number' ? level : DEFAULT_DIAG_LEVEL
 }
 
 /** The version in the package.json next to the build (dist/) or the sources (src/). */

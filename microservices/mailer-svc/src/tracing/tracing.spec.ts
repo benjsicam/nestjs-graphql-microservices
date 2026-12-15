@@ -28,7 +28,8 @@ describe('tracing', () => {
     ['debug', DiagLogLevel.DEBUG],
     [' Error ', DiagLogLevel.ERROR],
     ['none', DiagLogLevel.NONE],
-    ['loud', DEFAULT_DIAG_LEVEL]
+    ['loud', DEFAULT_DIAG_LEVEL],
+    ['3', DEFAULT_DIAG_LEVEL]
   ])('reads OTEL_LOG_LEVEL %p as %s', (OTEL_LOG_LEVEL, level) => {
     expect(diagLogLevel({ OTEL_LOG_LEVEL })).toBe(level)
   })

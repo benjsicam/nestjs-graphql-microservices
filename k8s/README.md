@@ -35,14 +35,14 @@ k8s/
 
 ## Deploy
 
-The [Deploy workflow](../.github/workflows/deploy.yml) builds the images, pushes them to GitHub Container Registry and applies these overlays to dev, staging and prod after CI passes on `master`. The main [README](../README.md#continuous-delivery) lists the GitHub Environments and secrets it needs.
+The [Deploy workflow](../.github/workflows/deploy.yml) builds the images, pushes them to GitHub Container Registry and applies these overlays to dev, staging and prod after CI passes on `main`. The main [README](../README.md#continuous-delivery) lists the GitHub Environments and secrets it needs.
 
 To apply an overlay by hand:
 
 ```bash
 cd k8s/overlays/dev
 for f in secrets/*.env.example; do cp "$f" "${f%.example}"; done   # then fill in the values
-kustomize edit set image api-gateway=ghcr.io/benjsicam/full-stack-react-nestjs-graphql-microservices/api-gateway:<commit sha>   # and the other images
+kustomize edit set image api-gateway=ghcr.io/benjsicam/react-nestjs-graphql-microservices/api-gateway:<commit sha>   # and the other images
 kubectl apply -k .
 ```
 

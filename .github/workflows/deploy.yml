@@ -1,17 +1,17 @@
 name: Deploy
 
 # Builds the six images, pushes them to GitHub Container Registry and rolls them out
-# to dev, then staging, then prod. It starts once CI has passed for a push to master,
-# or by hand (Actions > Deploy > Run workflow) for the commit at the tip of master.
+# to dev, then staging, then prod. It starts once CI has passed for a push to main,
+# or by hand (Actions > Deploy > Run workflow) for the commit at the tip of main.
 # Staging and prod wait for whatever protection rules their GitHub Environments have,
 # such as required reviewers; see "Continuous delivery" in the README. Each environment
-# deploys a commit only while it is still the tip of master, so runs that finish out of
+# deploys a commit only while it is still the tip of main, so runs that finish out of
 # order never roll an environment back.
 on:
   workflow_run:
     workflows: [CI]
     types: [completed]
-    branches: [master]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -20,16 +20,16 @@ permissions:
 jobs:
   images:
     name: Image ${{ matrix.image }}
-    # Only a successful CI run for a push to this repository's master, never a pull
-    # request (a fork's branch can also be called master).
+    # Only a successful CI run for a push to this repository's main, never a pull
+    # request (a fork's branch can also be called main).
     if: >-
-      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' ||
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' ||
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
-    # One push per image at a time, with the master check inside it: a run that starts
-    # after a newer commit's run sees that master has moved and leaves "latest" alone.
+    # One push per image at a time, with the main check inside it: a run that starts
+    # after a newer commit's run sees that main has moved and leaves "latest" alone.
     concurrency:
       group: image-${{ matrix.image }}
       cancel-in-progress: false
@@ -65,7 +65,7 @@ jobs:
         with:
           ref: ${{ env.SHA }}
 
-      # "latest" moves only while this commit is still the tip of master, so a run that
+      # "latest" moves only while this commit is still the tip of main, so a run that
       # finishes after a newer one can't point it back at an older commit.
       - name: Image name and tags
         id: name
@@ -73,7 +73,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}/${{ matrix.image }}"
-          head="$(gh api "repos/${GITHUB_REPOSITORY}/commits/master" --jq .sha)"
+          head="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
           echo "image=${image}" >> "$GITHUB_OUTPUT"
           {
             echo "tags<<EOF"

@@ -1,5 +1,5 @@
 {
-  "name": "full-stack-react-nestjs-graphql-microservices",
+  "name": "react-nestjs-graphql-microservices",
   "version": "1.0.0",
   "description": "A sample GraphQL API Gateway with gRPC back-end microservices built using the NestJS framework.",
   "scripts": {
@@ -15,12 +15,12 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+ssh://git@github.com:benjsicam/full-stack-react-nestjs-graphql-microservices.git"
+    "url": "git+ssh://git@github.com:benjsicam/react-nestjs-graphql-microservices.git"
   },
   "author": "Benj Sicam <benjsicam@gmail.com> (https://github.com/benjsicam)",
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/benjsicam/full-stack-react-nestjs-graphql-microservices/issues"
+    "url": "https://github.com/benjsicam/react-nestjs-graphql-microservices/issues"
   },
-  "homepage": "https://github.com/benjsicam/full-stack-react-nestjs-graphql-microservices#readme"
+  "homepage": "https://github.com/benjsicam/react-nestjs-graphql-microservices#readme"
 }

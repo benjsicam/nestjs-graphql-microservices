@@ -42,7 +42,7 @@ To apply an overlay by hand:
 ```bash
 cd k8s/overlays/dev
 for f in secrets/*.env.example; do cp "$f" "${f%.example}"; done   # then fill in the values
-kustomize edit set image api-gateway=ghcr.io/benjsicam/full-stack-react-nestjs-graphql-microservices/api-gateway:<commit sha>   # and the other images
+kustomize edit set image api-gateway=ghcr.io/benjsicam/react-nestjs-graphql-microservices/api-gateway:<commit sha>   # and the other images
 kubectl apply -k .
 ```
 

@@ -106,6 +106,7 @@ describe('tracing', () => {
     expect(ignoreIncomingRequestHook({ url: '/' })).toBe(false)
     expect(ignoreIncomingRequestHook({})).toBe(false)
     expect(ignorePaths({ url: '/readyz', method: 'GET' })).toBe(true)
+    expect(ignorePaths({ url: '/healthz?probe=1', method: 'GET' })).toBe(true)
     expect(ignorePaths({ url: '/', method: 'POST' })).toBe(false)
     expect(instrumentation('@opentelemetry/instrumentation-grpc').ignoreGrpcMethods).toEqual(['Check', 'Watch'])
   })

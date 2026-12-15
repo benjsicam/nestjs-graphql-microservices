@@ -82,7 +82,8 @@ export const instrumentations = (): Instrumentation[] => [
   new FastifyOtelInstrumentation({
     // Registered with every Fastify instance as it is created, before Nest adds its routes
     registerOnInitialization: true,
-    ignorePaths: ({ url }) => UNLOGGED_PATHS.includes(url),
+    // Given the route's path, or the request's URL with its query string
+    ignorePaths: ({ url }) => UNLOGGED_PATHS.includes(pathOf(url)),
     // One span for the route; the hooks (cookies, security headers, ...) and the handler, which is Yoga's alone and
     // spans the whole route, would add nothing but noise
     instrumentHooks: false,

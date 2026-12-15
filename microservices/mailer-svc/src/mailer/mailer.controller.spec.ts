@@ -87,12 +87,27 @@ describe('MailerController', () => {
     expect(JSON.stringify(span.attributes)).not.toContain('ada@example.com')
   })
 
-  it('records a mail the SMTP server refused on its span', async () => {
-    mailer.sendMail.mockRejectedValue(new Error('550 Mailbox unavailable'))
+  it('marks the span of a mail the SMTP server refused, with the kind of failure but not its message', async () => {
+    mailer.sendMail.mockRejectedValue(Object.assign(new Error('550 <ada@example.com>: Mailbox unavailable'), { code: 'EENVELOPE' }))
 
-    await expect(controller.send({ template: 'welcome', to: 'ada@example.com', data: json({ name: 'Ada' }) })).rejects.toThrow('550 Mailbox unavailable')
+    await expect(controller.send({ template: 'welcome', to: 'ada@example.com', data: json({ name: 'Ada' }) })).rejects.toThrow('Mailbox unavailable')
 
-    expect(spans()[0].status).toEqual({ code: SpanStatusCode.ERROR, message: '550 Mailbox unavailable' })
-    expect(spans()[0].events.map(({ name }) => name)).toEqual(['exception'])
+    const [span] = spans()
+
+    expect(span.status).toEqual({ code: SpanStatusCode.ERROR })
+    expect(span.attributes['error.type']).toBe('EENVELOPE')
+    expect(span.events).toEqual([])
+    expect(JSON.stringify({ status: span.status, attributes: span.attributes, events: span.events })).not.toContain('ada@example.com')
+  })
+
+  it.each([
+    [new TypeError('boom'), 'TypeError'],
+    [{}, 'Error']
+  ])('names the failure of %p by its type when it has no code', async (error, type) => {
+    mailer.sendMail.mockRejectedValue(error)
+
+    await expect(controller.send({ template: 'welcome', to: 'ada@example.com', data: json({ name: 'Ada' }) })).rejects.toBe(error)
+
+    expect(spans()[0].attributes['error.type']).toBe(type)
   })
 })

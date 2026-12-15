@@ -2,6 +2,7 @@ import { Controller } from '@nestjs/common'
 import { GrpcMethod } from '@nestjs/microservices'
 import { MailerService } from '@nestjs-modules/mailer'
 import { SpanKind, SpanStatusCode, trace } from '@opentelemetry/api'
+import { ATTR_ERROR_TYPE } from '@opentelemetry/semantic-conventions'
 
 import { invalidArgument } from '../commons/rpc-errors'
 import { ISendMailInput, ISendMailPayload } from './mailer.interface'
@@ -45,8 +46,11 @@ export class MailerController {
       try {
         await this.service.sendMail({ to, subject, template, context: { ...result.context, subject } })
       } catch (error) {
-        span.recordException(error as Error)
-        span.setStatus({ code: SpanStatusCode.ERROR, message: (error as Error).message })
+        // The kind of failure only: an SMTP server's message can quote the recipient's address
+        const { code, name } = error as { code?: string; name?: string }
+
+        span.setAttribute(ATTR_ERROR_TYPE, code ?? name ?? 'Error')
+        span.setStatus({ code: SpanStatusCode.ERROR })
 
         throw error
       } finally {

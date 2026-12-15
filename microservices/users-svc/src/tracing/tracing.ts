@@ -69,8 +69,9 @@ export const diagLogger = (env: Env, create: () => Logger = () => pino(loggerOpt
  * cache. The calls are children of the gateway's (the trace context comes in the call's metadata), so one trace
  * follows a request from the gateway to the database and back.
  *
- * Left out: the health checks, which probes make every few seconds, and queries or Redis commands outside a call
- * (connection pools, migrations). Redis spans name the command only: keys and values hold records.
+ * Left out: the health checks, which probes make every few seconds (their query too, see PrismaService), and SQL or
+ * Redis commands outside a call (connection pools). Prisma has no such option, but the service queries only in its
+ * calls. Redis spans name the command only: keys and values hold records.
  */
 export const instrumentations = (): Instrumentation[] => [
   // The gateway's request id, from the call's metadata, to find a trace by the id a client quotes
@@ -110,15 +111,23 @@ export const startTracing = (env: Env = process.env, start: typeof startNodeSdk 
   diag.setLogger(diagLogger(env), { logLevel: diagLogLevel(env), suppressOverrideMessage: true })
 }
 
-/** Sends the spans still buffered and stops the SDK, as the application shuts down (see TracingModule). */
-export const shutdownTracing = async (): Promise<void> => {
-  const started = sdk
+let stopping: Promise<void> | undefined
 
-  sdk = undefined
+/**
+ * Sends the spans still buffered and stops the SDK, as the application shuts down (see TracingModule). A call made
+ * while it is stopping waits for the same flush.
+ */
+export const shutdownTracing = (): Promise<void> =>
+  (stopping ??= (async () => {
+    const started = sdk
 
-  try {
-    await started?.shutdown()
-  } catch (error) {
-    diag.error('Failed to shut OpenTelemetry down', error)
-  }
-}
+    sdk = undefined
+
+    try {
+      await started?.shutdown()
+    } catch (error) {
+      diag.error('Failed to shut OpenTelemetry down', error)
+    } finally {
+      stopping = undefined
+    }
+  })())

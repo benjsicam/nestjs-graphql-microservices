@@ -101,15 +101,23 @@ export const startTracing = (env: Env = process.env, start: typeof startNodeSdk 
   diag.setLogger(diagLogger(env), { logLevel: diagLogLevel(env), suppressOverrideMessage: true })
 }
 
-/** Sends the spans still buffered and stops the SDK, as the application shuts down (see TracingModule). */
-export const shutdownTracing = async (): Promise<void> => {
-  const started = sdk
+let stopping: Promise<void> | undefined
 
-  sdk = undefined
+/**
+ * Sends the spans still buffered and stops the SDK, as the application shuts down (see TracingModule). A call made
+ * while it is stopping waits for the same flush.
+ */
+export const shutdownTracing = (): Promise<void> =>
+  (stopping ??= (async () => {
+    const started = sdk
 
-  try {
-    await started?.shutdown()
-  } catch (error) {
-    diag.error('Failed to shut OpenTelemetry down', error)
-  }
-}
+    sdk = undefined
+
+    try {
+      await started?.shutdown()
+    } catch (error) {
+      diag.error('Failed to shut OpenTelemetry down', error)
+    } finally {
+      stopping = undefined
+    }
+  })())

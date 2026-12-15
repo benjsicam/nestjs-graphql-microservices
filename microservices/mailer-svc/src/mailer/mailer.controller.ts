@@ -18,8 +18,9 @@ export class MailerController {
 
   /**
    * Renders a template with its data (JSON) and sends it to one address. Neither the address nor the data is logged:
-   * they are personal, and the data can hold a password reset link. Rendering and sending is a span of its own (with
-   * the template's name), which shows how long the SMTP server takes, apart from the call.
+   * they are personal, and the data can hold a password reset link. Rendering and sending (the mailer renders the
+   * template in sendMail) is a span of its own, with the template's name, which shows how long the SMTP server takes,
+   * apart from the call.
    */
   @GrpcMethod(MAILER_SERVICE, SEND_METHOD)
   async send({ template, to, data }: ISendMailInput): Promise<ISendMailPayload> {

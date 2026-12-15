@@ -132,6 +132,24 @@ describe('tracing', () => {
     expect(error).toHaveBeenCalledWith('Failed to shut OpenTelemetry down', expect.any(Error))
   })
 
+  it('lets a second shutdown wait for the first to send the spans', async () => {
+    let flushed = false
+    const shutdown = vi.fn(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      flushed = true
+    })
+
+    startTracing({}, vi.fn().mockReturnValue({ shutdown }))
+
+    const first = shutdownTracing()
+
+    await shutdownTracing()
+
+    expect(flushed).toBe(true)
+    expect(shutdown).toHaveBeenCalledTimes(1)
+    await first
+  })
+
   it('does nothing on shutdown when it never started', async () => {
     await expect(shutdownTracing()).resolves.toBeUndefined()
   })

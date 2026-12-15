@@ -1,3 +1,6 @@
+// Must come first: it starts OpenTelemetry before the libraries it traces are loaded
+import './instrumentation'
+
 import { join } from 'path'
 
 import { NestFactory } from '@nestjs/core'
@@ -7,7 +10,7 @@ import { Logger } from 'nestjs-pino'
 import { AppModule } from './app.module'
 import { exitOnFatal, handleProcessErrors } from './logging/process-handlers'
 import { USER_PACKAGE } from './users/users.constants'
-import { HEALTH_PACKAGE } from './health/health.controller'
+import { HEALTH_PACKAGE } from './health/health.constants'
 
 async function main() {
   const app = await NestFactory.createMicroservice<MicroserviceOptions>(AppModule, {

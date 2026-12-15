@@ -21,7 +21,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['src/**/*.ts'],
-      exclude: ['src/main.ts', 'src/testing/**', 'src/**/*.spec.ts', 'src/**/*.interface.ts', 'src/**/*.dto.ts'],
+      exclude: ['src/main.ts', 'src/instrumentation.ts', 'src/testing/**', 'src/**/*.spec.ts', 'src/**/*.interface.ts', 'src/**/*.dto.ts'],
       reporter: ['text', 'text-summary', 'lcov'],
       reportsDirectory: 'coverage',
       thresholds: {

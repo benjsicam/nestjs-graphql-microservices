@@ -5,8 +5,9 @@ import { LoggerOptions, stdTimeFunctions } from 'pino'
 import { Options } from 'pino-http'
 
 import { currentRequestId } from './request-context'
+import { currentTraceFields } from './trace-context'
 import { NODE_ENVS } from '../commons/env.constants'
-import { LIVENESS_PATH, READINESS_PATH } from '../health/health.controller'
+import { LIVENESS_PATH, READINESS_PATH } from '../health/health.constants'
 
 /** The name of the service, in every log line. */
 export const SERVICE_NAME = 'api-gateway'
@@ -51,18 +52,19 @@ export const isPretty = (env: Env): boolean => (env.LOG_FORMAT ? env.LOG_FORMAT 
 
 /**
  * The options of the service's logger: one JSON object per line on stdout, for the platform to collect, with the
- * level as a word, an ISO timestamp, the service's name, and the id of the request being handled.
+ * level as a word, an ISO timestamp, the service's name, the id of the request being handled, and the trace and span
+ * it is logged in (trace_id, span_id, trace_flags; see tracing.ts).
  */
 export const loggerOptions = (env: Env): LoggerOptions => ({
   level: logLevel(env),
   base: { service: SERVICE_NAME, hostname: hostname(), pid: process.pid },
   timestamp: stdTimeFunctions.isoTime,
   redact: { paths: REDACTED_PATHS, censor: '[Redacted]' },
-  // Unless the logger has it already (a child bound to the request)
+  // The request id, unless the logger has it already (a child bound to the request)
   mixin: (_object, _level, logger) => {
     const requestId = currentRequestId()
 
-    return requestId && !('requestId' in logger.bindings()) ? { requestId } : {}
+    return { ...(requestId && !('requestId' in logger.bindings()) ? { requestId } : {}), ...currentTraceFields() }
   },
   ...(isPretty(env)
     ? { transport: { target: 'pino-pretty', options: { singleLine: true } } }
@@ -70,7 +72,8 @@ export const loggerOptions = (env: Env): LoggerOptions => ({
       { formatters: { level: (label: string) => ({ level: label }) } })
 })
 
-const pathOf = (url = ''): string => url.split('?')[0]
+/** A URL's path, without its query string. */
+export const pathOf = (url = ''): string => url.split('?')[0]
 
 /**
  * The options of the HTTP request logs (pino-http): one line per request once it is answered, at "warn" for a client

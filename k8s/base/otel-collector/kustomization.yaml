@@ -1,0 +1,25 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+labels:
+  - pairs:
+      app.kubernetes.io/name: otel-collector
+      app.kubernetes.io/component: telemetry
+    includeSelectors: true
+    includeTemplates: true
+
+resources:
+  - serviceaccount.yaml
+  - deployment.yaml
+  - service.yaml
+  - pdb.yaml
+
+configMapGenerator:
+  # The pipeline, shared with Docker Compose
+  - name: otel-collector-config
+    files:
+      - config.yaml
+  # Where it sends the traces
+  - name: otel-collector
+    envs:
+      - config.env

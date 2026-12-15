@@ -8,7 +8,7 @@ A full-stack blogging app in one [monorepo](https://monorepo.tools/): a [React](
 - **GraphQL API gateway**: a code-first schema served on [Fastify](https://fastify.dev/), with subscriptions over WebSocket, [DataLoader](https://github.com/graphql/dataloader) batching, Prisma-style filtering and sorting, and Relay-style pagination.
 - **gRPC microservices**: users, posts, comments and mail, each a NestJS app with its own PostgreSQL database and [Protocol Buffers](https://protobuf.dev/) contracts.
 - **Security**: HTTP-only cookie auth with rotating refresh tokens, CSRF and CORS protection, Redis-backed rate limits, operation limits and error masking.
-- **Operations**: structured JSON logs with request ids across services, gRPC and HTTP health checks, PgBouncer connection pooling and a Redis read cache.
+- **Operations**: [OpenTelemetry](https://opentelemetry.io/) distributed tracing from the gateway to the databases, structured JSON logs with request and trace ids across services, gRPC and HTTP health checks, PgBouncer connection pooling and a Redis read cache.
 - **Delivery**: [Vitest](https://vitest.dev/) suites with a coverage gate, [GitHub Actions](https://github.com/features/actions) CI, Docker Compose for local runs, and [Kustomize](https://kustomize.io/) manifests deployed to dev, staging and prod.
 
 ## Tech Stack
@@ -19,6 +19,7 @@ A full-stack blogging app in one [monorepo](https://monorepo.tools/): a [React](
 | API gateway | NestJS, [GraphQL Yoga](https://the-guild.dev/graphql/yoga-server) on Fastify, [`graphql-ws`](https://github.com/enisdenjo/graphql-ws), DataLoader, Passport + JWT |
 | Microservices | NestJS, gRPC, Protocol Buffers, [Prisma ORM](https://www.prisma.io/orm), [Pug](https://pugjs.org) (mail templates) |
 | Data | [PostgreSQL](https://www.postgresql.org/), [PgBouncer](https://www.pgbouncer.org/), [Redis](https://redis.io/) |
+| Observability | [OpenTelemetry](https://opentelemetry.io/) (Node.js SDK, OTLP, [Collector](https://opentelemetry.io/docs/collector/)), [Jaeger](https://www.jaegertracing.io/), [pino](https://getpino.io/) |
 | Tooling | TypeScript, [SWC](https://swc.rs/), ESLint, Vitest, GNU Make |
 | Delivery | Docker, Docker Compose, [Mailpit](https://mailpit.axllent.org), GitHub Actions, GitHub Container Registry, Kubernetes with Kustomize |
 
@@ -29,6 +30,7 @@ A full-stack blogging app in one [monorepo](https://monorepo.tools/): a [React](
 - [Architecture](#architecture)
 - [Layers](#layers)
 - [Logging and Errors](#logging-and-errors)
+- [Tracing](#tracing)
 - [Health Checks](#health-checks)
 - [Testing](#testing)
 - [Deployment](#deployment)
@@ -51,6 +53,8 @@ Install the following on your machine:
 2. Once it is done, the web app runs on [http://localhost:8080](http://localhost:8080), the GraphQL API on [http://localhost:3000](http://localhost:3000) and GraphiQL on [http://localhost:3000/graphiql](http://localhost:3000/graphiql). Subscriptions use the `graphql-ws` protocol on the same endpoint. Sample operations to paste into GraphiQL are in [`api-gateway/src/graphql/examples.graphql`](api-gateway/src/graphql/examples.graphql).
 
    Mailpit catches every email the app sends: read them on [http://localhost:8025](http://localhost:8025). Password reset links lead to the web app.
+
+   Jaeger shows the trace of every request on [http://localhost:16686](http://localhost:16686) (see [Tracing](#tracing)).
 
 3. To work on the web app with hot reload, keep the stack running and run `make web-dev`: the Vite dev server on [http://localhost:5173](http://localhost:5173) forwards `/graphql` to the gateway on port 3000 (or `GATEWAY_URL`). The gateway's `PASSWORD_RESET_URL` still points at port 8080.
 
@@ -88,7 +92,7 @@ The root `Makefile` holds the project-wide tasks. Run `make help` to list them. 
 │   ├── comments-svc/        # Comments (PostgreSQL + Prisma)
 │   └── mailer-svc/          # Renders and sends account emails over SMTP
 ├── web-app/                 # React + Vite single-page app, served by nginx
-├── k8s/                     # Kustomize base and dev, staging and prod overlays
+├── k8s/                     # Kustomize base and dev, staging and prod overlays (and the OpenTelemetry Collector's config)
 ├── docs/                    # Diagrams and the generated gRPC API docs
 ├── .github/workflows/       # CI, Kubernetes manifest checks and deployment
 ├── docker-compose.yaml      # Runs the whole stack locally
@@ -252,7 +256,7 @@ users-svc, posts-svc and comments-svc cache their records by id in Redis, for `C
 
 ## Logging and Errors
 
-Every service logs with [pino](https://getpino.io/) (through [`nestjs-pino`](https://github.com/iamolegga/nestjs-pino)): one JSON object per line on stdout, for Docker or the cluster's log collector, with the level as a word, an ISO timestamp, the service's name, the host and the request id.
+Every service logs with [pino](https://getpino.io/) (through [`nestjs-pino`](https://github.com/iamolegga/nestjs-pino)): one JSON object per line on stdout, for Docker or the cluster's log collector, with the level as a word, an ISO timestamp, the service's name, the host, the request id and, within a traced request, its `trace_id`, `span_id` and `trace_flags` (see [Tracing](#tracing)).
 
 | Variable | Values | Default |
 | --- | --- | --- |
@@ -266,6 +270,45 @@ Every service logs with [pino](https://getpino.io/) (through [`nestjs-pino`](htt
 - **Redaction**: passwords, tokens, cookies and authorization headers are replaced with `[Redacted]` wherever they appear in a logged object.
 - **Errors**: the microservices answer every error with a gRPC status: query mistakes are `INVALID_ARGUMENT`, and Prisma errors get their own (a missing record `NOT_FOUND`, a duplicate `ALREADY_EXISTS`, a missing related record `FAILED_PRECONDITION`, a write conflict `ABORTED`, an unreachable or overloaded database `UNAVAILABLE`); anything else is `INTERNAL`. Their messages are the services' own, never Prisma's or the database's. The caller's mistakes are logged as warnings, anything else as errors with the stack. The gateway shows the client errors to the client (`BAD_USER_INPUT`, `NOT_FOUND`, `FORBIDDEN`, `CONFLICT`) and masks anything else (see [Security](#security)), logging the original error with its stack and the GraphQL path. A microservice that is down or times out is never mistaken for a wrong password or an invalid token.
 - **Crashes**: an unhandled promise rejection, an uncaught exception or a failure to start is logged at `fatal`, and the process exits with status 1 for Docker or Kubernetes to restart it. On `SIGTERM` the services close their servers and connections before exiting.
+
+## Tracing
+
+The gateway and every microservice are instrumented with [OpenTelemetry](https://opentelemetry.io/docs/languages/js/), so one trace follows a request from the gateway through each gRPC call to the database queries and cache commands behind it:
+
+```text
+POST /                                         api-gateway   HTTP server span (Node http), with the X-Request-Id
+└─ request                                     api-gateway   Fastify route
+   └─ mutation createComment                   api-gateway   the GraphQL operation (Yoga plugin)
+      ├─ get                                   api-gateway   Redis
+      ├─ grpc.comment.CommentsService/create   api-gateway   gRPC client
+      │  └─ grpc.comment.CommentsService/create  comments-svc  gRPC server
+      │     └─ prisma:client:operation         comments-svc  Prisma, with its query
+      │        └─ pg.query:INSERT postgres     comments-svc  the SQL sent through PgBouncer
+      └─ dataloader.batch                      api-gateway   a DataLoader batch
+         └─ grpc.post.PostsService/findMany ...
+```
+
+- **Startup**: each service starts the SDK in `src/instrumentation.ts`, the first import of `main.ts`, so that the libraries it traces are patched before anything loads them. The setup is in `src/tracing/tracing.ts`; `TracingModule` flushes the spans still buffered when the service shuts down.
+- **What is traced**: the gateway traces HTTP and Fastify, each GraphQL operation (one span named after it, such as `query PostFeed`, over HTTP and WebSocket alike), DataLoader batches, gRPC calls and Redis commands. The microservices trace the gRPC calls they answer, Prisma operations, the SQL the `pg` driver sends (with the time spent waiting for a pooled connection) and their Redis read cache; mailer-svc adds a `mail send` span with the template's name. Health checks and probes are left out (the database check behind them included), and so are Redis commands and queries outside a request.
+- **Context propagation**: the [W3C Trace Context](https://www.w3.org/TR/trace-context/) travels in the `traceparent` gRPC metadata of every call, next to the request id, and an HTTP request that arrives with a `traceparent` header (from a traced proxy in front of the gateway) continues that trace.
+- **Correlation**: log lines carry the `trace_id` and `span_id` they were written in. The gateway's HTTP spans carry the `X-Request-Id` the client got (`http.response.header.x-request-id`) and the microservices' spans the id they received (`rpc.request.metadata.x-request-id`), so the request id quoted in an `Unexpected error.` leads to its trace. Unexpected errors are recorded on their span, which marks the trace as failed; the client's own mistakes are not.
+- **Privacy**: spans never hold GraphQL documents, variables, gRPC messages or emails. Redis spans name the command only (keys hold email and client addresses), and SQL is recorded as Prisma sends it, with its parameters as placeholders.
+- **Export**: spans go over OTLP to the [OpenTelemetry Collector](https://opentelemetry.io/docs/collector/), which batches, retries and forwards them to the tracing backend: Jaeger in Docker Compose, any OTLP backend in Kubernetes (see [k8s/README.md](k8s/README.md#tracing)). The collector's pipeline is [`k8s/base/otel-collector/config.yaml`](k8s/base/otel-collector/config.yaml), shared by both.
+
+The SDK reads the standard [OpenTelemetry environment variables](https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/); the common ones:
+
+| Variable | Values | Default |
+| --- | --- | --- |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | The collector's OTLP endpoint | `http://localhost:4318` (Docker Compose and Kubernetes set `http://otel-collector:4318`) |
+| `OTEL_EXPORTER_OTLP_PROTOCOL` | `http/protobuf`, `http/json` or `grpc` | `http/protobuf` |
+| `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG` | `parentbased_traceidratio` and a ratio from 0 to 1 keeps that share of requests; the services follow the gateway's decision, so traces stay whole | every request (Kubernetes prod keeps 10%) |
+| `OTEL_RESOURCE_ATTRIBUTES` | Extra attributes of every span, such as `deployment.environment.name=staging` | none (Kubernetes adds the environment, namespace, pod and node) |
+| `OTEL_SERVICE_NAME` | Overrides the service's name (`service.name`) | the package's name |
+| `OTEL_LOG_LEVEL` | Level of the SDK's own messages, logged as JSON: `none`, `error`, `warn`, `info`, `debug`, `verbose`, `all` | `warn` |
+| `OTEL_SDK_DISABLED` | `true` turns tracing off | `false` |
+| `OTEL_METRICS_EXPORTER`, `OTEL_LOGS_EXPORTER` | Set (such as `otlp`) to also export metrics or logs | not exported: logs stay on stdout |
+
+Run outside Docker without a collector (`npm run start:dev`), the SDK logs that it cannot export the spans; set `OTEL_SDK_DISABLED=true` to turn it off, or `OTEL_TRACES_EXPORTER=console` to print spans.
 
 ## Health Checks
 
@@ -295,13 +338,15 @@ npm run test:integration
 
 The web app's suite renders the whole app in [jsdom](https://github.com/jsdom/jsdom) with [Testing Library](https://testing-library.com/), answering its GraphQL requests with per-operation fakes and publishing subscription events in memory, and covers every page and flow: signup, login, logout, session expiry and refresh, password reset, the account forms, the feed, search, paging, live posts and comments, and writing, editing and deleting posts and comments.
 
+The tracing setup is tested with an in-memory exporter: the GraphQL operation spans and their children, the log lines' trace ids, the errors recorded on spans, the mail span, and what each service instruments and leaves out.
+
 The gateway's suite starts the whole GraphQL application in-process with in-memory fakes of the microservices and Redis ([`ioredis-mock`](https://github.com/stipsan/ioredis-mock), which runs the Lua scripts), sends its GraphQL operations over HTTP with [Supertest](https://github.com/forwardemail/supertest) (subscriptions over a `graphql-ws` WebSocket), and covers queries, mutations, auth cookies, refresh token rotation and revocation, revocation on email and password change, password resets, the emails of each action, rate limits, CSRF prevention, CORS, limits, error masking, subscriptions and the health endpoints. It also checks the sample operations in `api-gateway/src/graphql/examples.graphql` against the schema and the operation limits, and the gateway's behaviour with `NODE_ENV=production`.
 
-[GitHub Actions](.github/workflows/ci.yml) runs lint, build, unit tests with the coverage gate and the integration suites for every package, checks that the web app's generated GraphQL types are current, then builds the Docker Compose stack and waits for every health check to pass. [Another workflow](.github/workflows/k8s.yml) builds every Kustomize overlay and validates it with kubeconform. All CI/CD runs on GitHub Actions.
+[GitHub Actions](.github/workflows/ci.yml) runs lint, build, unit tests with the coverage gate and the integration suites for every package, checks that the web app's generated GraphQL types are current, then builds the Docker Compose stack, waits for every health check to pass, and checks that a signup's trace reaches Jaeger with the gateway's, users-svc's and mailer-svc's spans. [Another workflow](.github/workflows/k8s.yml) builds every Kustomize overlay and validates it with kubeconform. All CI/CD runs on GitHub Actions.
 
 ## Deployment
 
-Everything runs in containers. Each package has a Dockerfile, and the Docker Compose file runs the whole stack on any machine. For production, [k8s/](k8s/README.md) has Kustomize manifests with dev, staging and prod overlays, horizontal (CPU) and vertical (memory) autoscaling, and hardened pod settings; see its README for prerequisites and sizing. [Istio](https://istio.io/) or another service mesh adds per-request gRPC load balancing, distributed tracing and other observability.
+Everything runs in containers. Each package has a Dockerfile, and the Docker Compose file runs the whole stack on any machine. For production, [k8s/](k8s/README.md) has Kustomize manifests with dev, staging and prod overlays, horizontal (CPU) and vertical (memory) autoscaling, and hardened pod settings; see its README for prerequisites and sizing. The manifests run an OpenTelemetry Collector that forwards traces to the backend of your choice. [Istio](https://istio.io/) or another service mesh adds per-request gRPC load balancing and traffic metrics.
 
 ### Continuous Delivery
 

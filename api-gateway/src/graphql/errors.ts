@@ -1,5 +1,6 @@
 import { status } from '@grpc/grpc-js'
 import { HttpException } from '@nestjs/common'
+import { SpanStatusCode, trace } from '@opentelemetry/api'
 import { GraphQLError } from 'graphql'
 import { maskError as maskUnexpectedError } from 'graphql-yoga'
 import { PinoLogger } from 'nestjs-pino'
@@ -93,12 +94,23 @@ const exposed = (error: GraphQLError, message: string, code: string): GraphQLErr
 
 const pathOf = (error: unknown): string | undefined => (error instanceof GraphQLError && error.path ? error.path.join('.') : undefined)
 
+/** Records an unexpected error on the span of the code that is handling it, if any, and marks the span as failed. */
+export const recordOnActiveSpan = (error: unknown): void => {
+  const span = trace.getActiveSpan()
+
+  if (!span) return
+
+  span.recordException(error instanceof Error ? error : String(error))
+  span.setStatus({ code: SpanStatusCode.ERROR, message: error instanceof Error ? error.message : String(error) })
+}
+
 /**
  * Decides what clients see of an error. Errors thrown as GraphQLError (see userInputError) are shown as they are, and
  * so are the client errors of Nest (such as the guards' 401) and of the microservices. Anything else is replaced with
  * Yoga's "Unexpected error." and the id of the request, so that internal details (gRPC, database, stack traces) do
  * not reach clients but can be found in the logs: the original error is logged here, with its stack. In development
- * (NODE_ENV=development) Yoga adds the original error to the response.
+ * (NODE_ENV=development) Yoga adds the original error to the response. It is also recorded on the span it happened in,
+ * which marks its trace as failed.
  */
 export const createMaskError =
   (logger: () => Logger | undefined = () => PinoLogger.root) =>
@@ -123,6 +135,7 @@ export const createMaskError =
     const requestId = currentRequestId()
 
     logger()?.error({ err: original, graphqlPath: pathOf(error) }, 'GraphQL operation failed')
+    recordOnActiveSpan(original)
 
     if (requestId) Object.assign(masked.extensions, { requestId })
 

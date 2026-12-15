@@ -2,16 +2,9 @@ import { Controller } from '@nestjs/common'
 import { GrpcMethod } from '@nestjs/microservices'
 import { from, Observable } from 'rxjs'
 
+import { HEALTH_METHODS, HEALTH_SERVICE } from './health.constants'
 import { PrismaService } from '../prisma/prisma.service'
 import { USER_PACKAGE, USERS_SERVICE } from '../users/users.constants'
-
-/** The proto package of the standard gRPC health service, the service, and its methods. */
-export const HEALTH_PACKAGE = 'grpc.health.v1'
-export const HEALTH_SERVICE = 'Health'
-export const HEALTH_METHODS = {
-  CHECK: 'Check',
-  WATCH: 'Watch'
-} as const
 
 export type ServingStatus = 'UNKNOWN' | 'SERVING' | 'NOT_SERVING' | 'SERVICE_UNKNOWN'
 

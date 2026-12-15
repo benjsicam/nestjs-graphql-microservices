@@ -1,0 +1,49 @@
+# OpenTelemetry Collector: receives the services' spans over OTLP and forwards them to the
+# tracing backend. Docker Compose mounts this same file, with TRACES_BACKEND_ENDPOINT pointing
+# at its Jaeger; each Kubernetes overlay sets it in otel-collector's config.env.
+#
+# The services send every span they sample (OTEL_TRACES_SAMPLER) here rather than straight to
+# the backend, so that the backend, its address and its credentials can change without touching
+# them, and so that a slow backend costs the collector memory rather than the services'.
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  # Refuses spans (the SDKs retry) before the collector runs out of memory: checked first.
+  memory_limiter:
+    check_interval: 1s
+    limit_percentage: 80
+    spike_limit_percentage: 20
+
+exporters:
+  otlp_grpc:
+    endpoint: ${env:TRACES_BACKEND_ENDPOINT}
+    tls:
+      insecure: ${env:TRACES_BACKEND_INSECURE}
+    # Batches, queues and retries spans while the backend is slow or away.
+    sending_queue:
+      enabled: true
+      batch:
+        flush_timeout: 1s
+    retry_on_failure:
+      enabled: true
+
+service:
+  extensions: [health_check]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter]
+      exporters: [otlp_grpc]
+  telemetry:
+    logs:
+      encoding: json

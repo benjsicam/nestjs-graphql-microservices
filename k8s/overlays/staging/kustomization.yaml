@@ -50,6 +50,13 @@ configMapGenerator:
     behavior: merge
     literals:
       - PASSWORD_RESET_URL=https://stg.app.example.com/reset-password
+  # Traces: this environment's name on every span, and the share of requests traced
+  # (1 = all). The services follow the gateway's decision, so traces stay whole.
+  - name: telemetry
+    behavior: merge
+    literals:
+      - DEPLOYMENT_ENVIRONMENT=staging
+      - OTEL_TRACES_SAMPLER_ARG=1
 
 secretGenerator:
   - name: database
@@ -77,6 +84,14 @@ patches:
   - target:
       kind: Deployment
       name: pgbouncer
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 2
+  # The OpenTelemetry Collector is stateless and light; its replicas only add availability.
+  - target:
+      kind: Deployment
+      name: otel-collector
     patch: |-
       - op: replace
         path: /spec/replicas

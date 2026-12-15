@@ -3,16 +3,21 @@ import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { faker } from '@faker-js/faker'
 import { MailerService } from '@nestjs-modules/mailer'
 
+import { SpanKind, SpanStatusCode } from '@opentelemetry/api'
+
 import { invalidArgument } from '../commons/rpc-errors'
+import { inMemoryTracing } from '../testing/tracing'
 import { MailerController } from './mailer.controller'
 
 const json = (value: unknown): Buffer => Buffer.from(JSON.stringify(value))
 
 describe('MailerController', () => {
+  const { spans, reset } = inMemoryTracing({ global: true })
   let mailer: { sendMail: Mock }
   let controller: MailerController
 
   beforeEach(() => {
+    reset()
     mailer = { sendMail: vi.fn().mockResolvedValue({}) }
 
     controller = new MailerController(mailer as unknown as MailerService)
@@ -71,5 +76,38 @@ describe('MailerController', () => {
     mailer.sendMail.mockRejectedValue(error)
 
     await expect(controller.send({ template: 'welcome', to: faker.internet.email(), data: json({ name: 'Ada' }) })).rejects.toBe(error)
+  })
+
+  it('renders and sends in a span of its own, named after the template only', async () => {
+    await controller.send({ template: 'welcome', to: 'ada@example.com', data: json({ name: 'Ada' }) })
+
+    const [span] = spans()
+
+    expect(span).toMatchObject({ name: 'mail send', kind: SpanKind.CLIENT, attributes: { 'mail.template': 'welcome' } })
+    expect(JSON.stringify(span.attributes)).not.toContain('ada@example.com')
+  })
+
+  it('marks the span of a mail the SMTP server refused, with the kind of failure but not its message', async () => {
+    mailer.sendMail.mockRejectedValue(Object.assign(new Error('550 <ada@example.com>: Mailbox unavailable'), { code: 'EENVELOPE' }))
+
+    await expect(controller.send({ template: 'welcome', to: 'ada@example.com', data: json({ name: 'Ada' }) })).rejects.toThrow('Mailbox unavailable')
+
+    const [span] = spans()
+
+    expect(span.status).toEqual({ code: SpanStatusCode.ERROR })
+    expect(span.attributes['error.type']).toBe('EENVELOPE')
+    expect(span.events).toEqual([])
+    expect(JSON.stringify({ status: span.status, attributes: span.attributes, events: span.events })).not.toContain('ada@example.com')
+  })
+
+  it.each([
+    [new TypeError('boom'), 'TypeError'],
+    [{}, 'Error']
+  ])('names the failure of %p by its type when it has no code', async (error, type) => {
+    mailer.sendMail.mockRejectedValue(error)
+
+    await expect(controller.send({ template: 'welcome', to: 'ada@example.com', data: json({ name: 'Ada' }) })).rejects.toBe(error)
+
+    expect(spans()[0].attributes['error.type']).toBe(type)
   })
 })

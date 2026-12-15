@@ -5,6 +5,7 @@ import pino from 'pino'
 
 import { httpLoggerOptions, isPretty, logLevel, loggerOptions, SERVICE_NAME } from './logger.options'
 import { requestContext } from './request-context'
+import { inMemoryTracing } from '../testing/tracing'
 
 const capture = (env: Record<string, string | undefined> = {}) => {
   const lines: Record<string, any>[] = []
@@ -70,6 +71,20 @@ describe('loggerOptions', () => {
     requestContext.run({ requestId: 'req-1' }, () => logger.child({ requestId: 'req-1' }).info('hello'))
 
     expect(raw[0].match(/"requestId"/g)).toHaveLength(1)
+  })
+
+  it('adds the trace and span it is logged in', () => {
+    const { logger, lines } = capture()
+    const { tracer } = inMemoryTracing()
+
+    logger.info('outside')
+    tracer.startActiveSpan('operation', (span) => {
+      logger.info('inside')
+      span.end()
+
+      expect(lines[1]).toMatchObject({ trace_id: span.spanContext().traceId, span_id: span.spanContext().spanId, trace_flags: '01' })
+    })
+    expect(lines[0]).not.toHaveProperty('trace_id')
   })
 
   it('redacts passwords and tokens', () => {

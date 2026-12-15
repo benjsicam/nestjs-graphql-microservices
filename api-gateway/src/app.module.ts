@@ -10,11 +10,13 @@ import { CommentsModule } from './comments/comments.module'
 import { HealthModule } from './health/health.module'
 import { LoggingModule } from './logging/logging.module'
 import { PostsModule } from './posts/posts.module'
+import { TracingModule } from './tracing/tracing.module'
 import { UsersModule } from './users/users.module'
 
 import { maskError } from './graphql/errors'
 import { GraphiQLController } from './graphql/graphiql.controller'
 import { limitPlugins } from './graphql/limits'
+import { useOperationTracing } from './graphql/operation-tracing'
 import { CSRF_HEADER, corsOptions, parseOrigins } from './graphql/security'
 import { yogaLogger } from './graphql/yoga-logger'
 import { YogaWebSocketDriver, YogaWebSocketDriverConfig } from './graphql/yoga.driver'
@@ -24,6 +26,7 @@ import { ENV, NODE_ENVS } from './commons/env.constants'
   imports: [
     ConfigModule.forRoot(),
     LoggingModule,
+    TracingModule,
     GraphQLModule.forRootAsync<YogaWebSocketDriverConfig>({
       driver: YogaWebSocketDriver,
       imports: [ConfigModule],
@@ -50,6 +53,8 @@ import { ENV, NODE_ENVS } from './commons/env.constants'
             LOG_LEVEL: configService.get<string>(ENV.LOG_LEVEL)
           }),
           plugins: [
+            // A span for each operation, the parent of the calls it makes
+            useOperationTracing(),
             // A request must be JSON or carry the CSRF header, which a cross-site page cannot send without passing CORS
             useCSRFPrevention({ requestHeaders: [CSRF_HEADER] }),
             ...limitPlugins(),

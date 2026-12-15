@@ -3,7 +3,8 @@ import { Module } from '@nestjs/common'
 import { ConfigModule, ConfigService } from '@nestjs/config'
 import { ClientGrpcProxy, ClientProxyFactory, Transport } from '@nestjs/microservices'
 
-import { HEALTH_CLIENTS, HealthController, HEALTH_PACKAGE } from './health.controller'
+import { HEALTH_PACKAGE } from './health.constants'
+import { HEALTH_CLIENTS, HealthController } from './health.controller'
 import { ENV } from '../commons/env.constants'
 
 const BACKENDS: Record<string, string> = {

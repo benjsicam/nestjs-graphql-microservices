@@ -1,6 +1,7 @@
 # Deny all ingress by default, then open only the paths the app uses:
 # the outside world -> web-app and api-gateway (HTTP), api-gateway -> each microservice (gRPC),
-# users/posts/comments-svc -> pgbouncer (Postgres protocol).
+# users/posts/comments-svc -> pgbouncer (Postgres protocol), api-gateway and the microservices ->
+# otel-collector (OTLP).
 # Kubelet probes are not affected by NetworkPolicy. Egress is left open because the
 # database, Redis and SMTP endpoints live outside the cluster and differ per environment
 # (the gateway uses its Redis, `cache`, for subscriptions, rate limits and refresh token
@@ -90,4 +91,30 @@ spec:
                   - comments-svc
       ports:
         - port: postgres
+          protocol: TCP
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: otel-collector-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: otel-collector
+  policyTypes:
+    - Ingress
+  ingress:
+    # Spans from the gateway and the services only.
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/component
+                operator: In
+                values:
+                  - gateway
+                  - microservice
+      ports:
+        - port: otlp-grpc
+          protocol: TCP
+        - port: otlp-http
           protocol: TCP

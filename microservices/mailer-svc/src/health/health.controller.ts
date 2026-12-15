@@ -1,15 +1,9 @@
 import { Controller } from '@nestjs/common'
 import { GrpcMethod } from '@nestjs/microservices'
 import { Observable, of } from 'rxjs'
-import { MAILER_PACKAGE, MAILER_SERVICE } from '../mailer/mailer.constants'
 
-/** The proto package of the standard gRPC health service, the service, and its methods. */
-export const HEALTH_PACKAGE = 'grpc.health.v1'
-export const HEALTH_SERVICE = 'Health'
-export const HEALTH_METHODS = {
-  CHECK: 'Check',
-  WATCH: 'Watch'
-} as const
+import { HEALTH_METHODS, HEALTH_SERVICE } from './health.constants'
+import { MAILER_PACKAGE, MAILER_SERVICE } from '../mailer/mailer.constants'
 
 /** The service name that probes ask for to check that the process is up. */
 export const LIVENESS = 'liveness'

@@ -20,3 +20,16 @@ resources:
   - comments-svc
   - mailer-svc
   - pgbouncer
+  - otel-collector
+
+configMapGenerator:
+  # OpenTelemetry settings for api-gateway and the microservices; overlays merge into it.
+  - name: telemetry
+    envs:
+      - telemetry.env
+
+patches:
+  - path: telemetry-patch.yaml
+    target:
+      kind: Deployment
+      labelSelector: app.kubernetes.io/component in (gateway,microservice)

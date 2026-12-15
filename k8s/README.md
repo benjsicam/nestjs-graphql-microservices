@@ -6,14 +6,17 @@ Plain manifests composed with [Kustomize](https://kustomize.io/) (built into `ku
 k8s/
 ├── base/                     # environment-agnostic
 │   ├── kustomization.yaml
-│   ├── network-policies.yaml # default-deny ingress, then web app and gateway <- world, services <- gateway, pgbouncer <- db services
+│   ├── network-policies.yaml # default-deny ingress, then web app and gateway <- world, services <- gateway, pgbouncer <- db services, otel-collector <- gateway and services
 │   ├── web-app/              # Deployment (nginx), Service, HTTPRoute (app host, /graphql -> api-gateway), HPA, PDB, ServiceAccount
 │   ├── api-gateway/          # Deployment, Service, HTTPRoute, HPA, VPA, PDB, ServiceAccount, config.env
 │   ├── users-svc/            # Deployment, Service, HPA, VPA, PDB, ServiceAccount, config.env
 │   ├── posts-svc/
 │   ├── comments-svc/
 │   ├── mailer-svc/
-│   └── pgbouncer/            # Deployment, Service, PDB, ServiceAccount, config.env
+│   ├── pgbouncer/            # Deployment, Service, PDB, ServiceAccount, config.env
+│   ├── otel-collector/       # OpenTelemetry Collector: Deployment, Service, PDB, ServiceAccount, config.yaml, config.env
+│   ├── telemetry.env         # OTEL_* settings of the gateway and the services (overlays merge into it)
+│   └── telemetry-patch.yaml  # adds them, and the pod's resource attributes, to those Deployments
 └── overlays/
     ├── dev/                  # namespace dev,  1-3 replicas per service
     ├── staging/              # namespace stg,  2-6 replicas
@@ -76,6 +79,21 @@ users-svc / posts-svc / comments-svc ──(queries)──> pgbouncer Service �
 * **TLS.** `SERVER_TLS_SSLMODE=prefer` encrypts the hop to Postgres when it offers TLS. Set `require` or `verify-full` (with a CA file mounted from a Secret) where your database enforces it.
 * Hardened like the services: UID 70 (`postgres` in the image), read-only root filesystem, no capabilities. The entrypoint renders `pgbouncer.ini` and `userlist.txt` into a memory-backed `emptyDir` at `/etc/pgbouncer`.
 
+## Tracing
+
+api-gateway and the microservices send their spans over OTLP/HTTP to the `otel-collector` Service in their namespace, which forwards them to your tracing backend over OTLP/gRPC.
+
+```
+api-gateway / users-svc / posts-svc / comments-svc / mailer-svc ──(OTLP, :4318)──> otel-collector ──(OTLP, :4317)──> tracing backend
+```
+
+* **Backend.** Set `TRACES_BACKEND_ENDPOINT` in `base/otel-collector/config.env` (or merge it per overlay) to any backend that takes OTLP: Jaeger, Grafana Tempo, an observability vendor's endpoint, or a cluster-wide collector your platform runs. `TRACES_BACKEND_INSECURE=true` only for an in-cluster backend without TLS. For a backend that needs an API key, add a `headers` block to the `otlp_grpc` exporter in `base/otel-collector/config.yaml` that reads it from an environment variable, and give the Deployment that variable from a Secret.
+* **Sampling.** `base/telemetry.env` holds the `OTEL_*` settings of the services, and each overlay merges into it: `OTEL_TRACES_SAMPLER_ARG` is 1 (every request) in dev and staging and 0.1 in prod. The gateway decides for each request and the services follow, so a trace is never cut in half. To keep every failed or slow trace while sampling the rest, send all spans and add a `tail_sampling` processor, with a `loadbalancing` exporter in front when the collector has more than one replica, since all of a trace's spans must reach the same one.
+* **Resource attributes.** `telemetry-patch.yaml` gives the gateway and the services their environment (`deployment.environment.name`, from `DEPLOYMENT_ENVIRONMENT`), namespace, pod and node through the downward API, so the collector needs no access to the Kubernetes API.
+* **Resilience.** The collector refuses spans before it runs out of memory (`memory_limiter`, with `GOMEMLIMIT` below the limit), and queues and retries them while the backend is away; the services drop spans rather than slow down when the collector is unreachable. Replicas are fixed per overlay (dev 1, staging and prod 2), with a PodDisruptionBudget.
+* **Network policy.** `otel-collector-ingress` admits only the gateway and the microservices on ports 4317 and 4318.
+* Hardened like the services: UID 10001 (the image's user), read-only root filesystem, no capabilities, no service account token.
+
 ## Resources and autoscaling
 
 Starting requests, sized from what each service does (users-svc idles at about 55 MiB under a 256 MiB limit):
@@ -89,6 +107,7 @@ Starting requests, sized from what each service does (users-svc idles at about 5
 | comments-svc | 100m        | 256Mi                    | 192Mi - 768Mi    | 1-3 / 2-4 / 3-12          |
 | mailer-svc   | 50m         | 160Mi                    | 128Mi - 512Mi    | 1-2 / 2-3 / 2-4           |
 | pgbouncer    | 50m         | 64Mi (limit 128Mi)       | none             | 1 / 2 / 3 (fixed)         |
+| otel-collector | 100m      | 256Mi                    | none             | 1 / 2 / 2 (fixed)         |
 
 The gateway gets the most CPU because it parses and validates every GraphQL query, verifies JWTs, hashes passwords with bcrypt and fans out to every service.
 

@@ -29,6 +29,15 @@ x-pgbouncer: &pgbouncer
     retries: 5
   restart: "on-failure"
 
+# Tracing settings shared by the gateway and the services below: every span goes to the
+# OpenTelemetry Collector (otel-collector), which forwards them to Jaeger. All requests are
+# traced here; a deployment samples fewer (see k8s/base/telemetry.env).
+x-otel-env: &otel-env
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4318"
+  OTEL_TRACES_SAMPLER: "parentbased_traceidratio"
+  OTEL_TRACES_SAMPLER_ARG: "1"
+  OTEL_RESOURCE_ATTRIBUTES: "deployment.environment.name=local"
+
 services:
   comments-svc:
     image: "comments-svc:dev"
@@ -39,14 +48,18 @@ services:
       - "frontend"
       - "backend"
       - "commentsdomain"
+      - "telemetry"
     expose:
       - "50051"
     depends_on:
+      otel-collector:
+        condition: service_started
       comments-pgbouncer:
         condition: service_healthy
       entity-cache:
         condition: service_healthy
     environment:
+      <<: *otel-env
       NODE_ENV: "test"
       GRPC_HOST: "0.0.0.0"
       GRPC_PORT: "50051"
@@ -81,14 +94,18 @@ services:
       - "frontend"
       - "backend"
       - "postsdomain"
+      - "telemetry"
     expose:
       - "50051"
     depends_on:
+      otel-collector:
+        condition: service_started
       posts-pgbouncer:
         condition: service_healthy
       entity-cache:
         condition: service_healthy
     environment:
+      <<: *otel-env
       NODE_ENV: "test"
       GRPC_HOST: "0.0.0.0"
       GRPC_PORT: "50051"
@@ -123,14 +140,18 @@ services:
       - "frontend"
       - "backend"
       - "usersdomain"
+      - "telemetry"
     expose:
       - "50051"
     depends_on:
+      otel-collector:
+        condition: service_started
       users-pgbouncer:
         condition: service_healthy
       entity-cache:
         condition: service_healthy
     environment:
+      <<: *otel-env
       NODE_ENV: "test"
       GRPC_HOST: "0.0.0.0"
       GRPC_PORT: "50051"
@@ -164,9 +185,11 @@ services:
     networks:
       - "frontend"
       - "mailerdomain"
+      - "telemetry"
     expose:
       - "50051"
     environment:
+      <<: *otel-env
       NODE_ENV: "test"
       GRPC_HOST: "0.0.0.0"
       GRPC_PORT: "50051"
@@ -176,7 +199,10 @@ services:
       SMTP_SECURE: "false"
       MAIL_FROM: "\"GraphQL Blog\" <no-reply@blog.localhost>"
     depends_on:
-      - "mailpit"
+      mailpit:
+        condition: service_started
+      otel-collector:
+        condition: service_started
     healthcheck:
       test: ["CMD", "/bin/grpc_health_probe", "-addr=:50051"]
       interval: 10s
@@ -202,9 +228,12 @@ services:
       context: "./api-gateway"
     networks:
       - "frontend"
+      - "telemetry"
     ports:
       - "3000:3000"
     depends_on:
+      otel-collector:
+        condition: service_started
       cache:
         condition: service_healthy
       comments-svc:
@@ -216,6 +245,7 @@ services:
       mailer-svc:
         condition: service_healthy
     environment:
+      <<: *otel-env
       NODE_ENV: "test"
       GRAPHQL_PORT: "3000"
       JWT_ACCESSTOKEN_SECRET: "VtWeuJo5cPrH1gzvLX0HwPkcbVVeMkV0/a2JFeP3hGE="
@@ -255,6 +285,44 @@ services:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: "on-failure"
+
+  # Receives the spans of the gateway and the services (OTLP on 4317 and 4318) and forwards them
+  # to Jaeger. The same configuration as in Kubernetes (k8s/base/otel-collector/config.yaml).
+  otel-collector:
+    image: "otel/opentelemetry-collector-contrib:0.167.0"
+    container_name: "otel-collector"
+    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    networks:
+      - "telemetry"
+    expose:
+      - "4317"
+      - "4318"
+    volumes:
+      - "./k8s/base/otel-collector/config.yaml:/etc/otelcol-contrib/config.yaml:ro"
+    environment:
+      TRACES_BACKEND_ENDPOINT: "jaeger:4317"
+      TRACES_BACKEND_INSECURE: "true"
+    depends_on:
+      jaeger:
+        condition: service_healthy
+    restart: "on-failure"
+
+  # Stores the traces in memory and shows them on http://localhost:16686: this machine only
+  jaeger:
+    image: "jaegertracing/jaeger:2.23.0"
+    container_name: "jaeger"
+    networks:
+      - "telemetry"
+    ports:
+      - "127.0.0.1:16686:16686"
+    expose:
+      - "4317"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:16686/"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -397,6 +465,7 @@ networks:
   postsdomain:
   usersdomain:
   mailerdomain:
+  telemetry:
 
 volumes:
   commentsdata:

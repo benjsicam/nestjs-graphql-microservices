@@ -1,20 +1,26 @@
 import { Controller } from '@nestjs/common'
 import { GrpcMethod } from '@nestjs/microservices'
 import { MailerService } from '@nestjs-modules/mailer'
+import { SpanKind, SpanStatusCode, trace } from '@opentelemetry/api'
+import { ATTR_ERROR_TYPE } from '@opentelemetry/semantic-conventions'
 
 import { invalidArgument } from '../commons/rpc-errors'
 import { ISendMailInput, ISendMailPayload } from './mailer.interface'
 import { TEMPLATES, isSingleAddress, templateContext } from './templates'
-import { MAILER_SERVICE, SEND_METHOD } from './mailer.constants'
+import { ATTR_MAIL_TEMPLATE, MAILER_SERVICE, SEND_METHOD, SEND_SPAN, TRACER_NAME } from './mailer.constants'
 import { ERROR_MESSAGES } from '../commons/error-messages'
 
 @Controller()
 export class MailerController {
+  private readonly tracer = trace.getTracer(TRACER_NAME)
+
   constructor(private readonly service: MailerService) {}
 
   /**
    * Renders a template with its data (JSON) and sends it to one address. Neither the address nor the data is logged:
-   * they are personal, and the data can hold a password reset link.
+   * they are personal, and the data can hold a password reset link. Rendering and sending (the mailer renders the
+   * template in sendMail) is a span of its own, with the template's name, which shows how long the SMTP server takes,
+   * apart from the call.
    */
   @GrpcMethod(MAILER_SERVICE, SEND_METHOD)
   async send({ template, to, data }: ISendMailInput): Promise<ISendMailPayload> {
@@ -37,7 +43,21 @@ export class MailerController {
 
     if ('invalid' in result) throw invalidArgument(ERROR_MESSAGES.INVALID_FIELD(result.invalid))
 
-    await this.service.sendMail({ to, subject, template, context: { ...result.context, subject } })
+    await this.tracer.startActiveSpan(SEND_SPAN, { kind: SpanKind.CLIENT, attributes: { [ATTR_MAIL_TEMPLATE]: template } }, async (span) => {
+      try {
+        await this.service.sendMail({ to, subject, template, context: { ...result.context, subject } })
+      } catch (error) {
+        // The kind of failure only: an SMTP server's message can quote the recipient's address
+        const { code, name } = error as { code?: string; name?: string }
+
+        span.setAttribute(ATTR_ERROR_TYPE, code ?? name ?? 'Error')
+        span.setStatus({ code: SpanStatusCode.ERROR })
+
+        throw error
+      } finally {
+        span.end()
+      }
+    })
 
     return { isSent: true }
   }

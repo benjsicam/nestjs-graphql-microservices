@@ -45,20 +45,20 @@ jobs:
         working-directory: k8s/overlays/${{ inputs.overlay }}
     steps:
       # Runs can finish out of order, and staging and prod can wait hours for an approval.
-      # Deploy only while this commit is still the tip of master, so an older run never
+      # Deploy only while this commit is still the tip of main, so an older run never
       # rolls back a newer one; the run for the newer commit deploys it instead.
-      - name: Check this is still the newest commit on master
+      - name: Check this is still the newest commit on main
         id: head
         working-directory: .
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ inputs.sha }}
         run: |
-          head="$(gh api "repos/${GITHUB_REPOSITORY}/commits/master" --jq .sha)"
+          head="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
           if [ "${head}" = "${SHA}" ]; then
             echo "current=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::notice::Skipping: master has moved on to ${head}, whose own run deploys it."
+            echo "::notice::Skipping: main has moved on to ${head}, whose own run deploys it."
             echo "current=false" >> "$GITHUB_OUTPUT"
           fi
 

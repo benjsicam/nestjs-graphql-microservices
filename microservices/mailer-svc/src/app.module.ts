@@ -4,6 +4,7 @@ import { MailerModule as MailModule } from '@nestjs-modules/mailer'
 
 import { HealthModule } from './health/health.module'
 import { LoggingModule } from './logging/logging.module'
+import { TracingModule } from './tracing/tracing.module'
 import { MailerModule } from './mailer/mailer.module'
 import { mailOptions } from './mail.options'
 import { ENV } from './commons/env.constants'
@@ -12,6 +13,7 @@ import { ENV } from './commons/env.constants'
   imports: [
     ConfigModule.forRoot(),
     LoggingModule,
+    TracingModule,
     MailModule.forRootAsync({
       imports: [ConfigModule],
       useFactory: (configService: ConfigService) =>

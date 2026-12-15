@@ -1,4 +1,6 @@
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common'
+import { context } from '@opentelemetry/api'
+import { suppressTracing } from '@opentelemetry/core'
 import { PrismaPg } from '@prisma/adapter-pg'
 
 import { PrismaClient } from '../generated/prisma/client'
@@ -28,9 +30,11 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     await this.$disconnect()
   }
 
+  /** Whether the database answers. Not traced: probes ask every few seconds. */
   async isHealthy(): Promise<boolean> {
     try {
-      await this.$queryRaw`SELECT 1`
+      // A Prisma query runs when awaited, so it is awaited within the untraced context
+      await context.with(suppressTracing(context.active()), async () => await this.$queryRaw`SELECT 1`)
 
       return true
     } catch {

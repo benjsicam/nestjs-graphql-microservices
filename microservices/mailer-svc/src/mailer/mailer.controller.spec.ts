@@ -3,16 +3,21 @@ import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { faker } from '@faker-js/faker'
 import { MailerService } from '@nestjs-modules/mailer'
 
+import { SpanKind, SpanStatusCode } from '@opentelemetry/api'
+
 import { invalidArgument } from '../commons/rpc-errors'
+import { inMemoryTracing } from '../testing/tracing'
 import { MailerController } from './mailer.controller'
 
 const json = (value: unknown): Buffer => Buffer.from(JSON.stringify(value))
 
 describe('MailerController', () => {
+  const { spans, reset } = inMemoryTracing({ global: true })
   let mailer: { sendMail: Mock }
   let controller: MailerController
 
   beforeEach(() => {
+    reset()
     mailer = { sendMail: vi.fn().mockResolvedValue({}) }
 
     controller = new MailerController(mailer as unknown as MailerService)
@@ -71,5 +76,23 @@ describe('MailerController', () => {
     mailer.sendMail.mockRejectedValue(error)
 
     await expect(controller.send({ template: 'welcome', to: faker.internet.email(), data: json({ name: 'Ada' }) })).rejects.toBe(error)
+  })
+
+  it('renders and sends in a span of its own, named after the template only', async () => {
+    await controller.send({ template: 'welcome', to: 'ada@example.com', data: json({ name: 'Ada' }) })
+
+    const [span] = spans()
+
+    expect(span).toMatchObject({ name: 'mail send', kind: SpanKind.CLIENT, attributes: { 'mail.template': 'welcome' } })
+    expect(JSON.stringify(span.attributes)).not.toContain('ada@example.com')
+  })
+
+  it('records a mail the SMTP server refused on its span', async () => {
+    mailer.sendMail.mockRejectedValue(new Error('550 Mailbox unavailable'))
+
+    await expect(controller.send({ template: 'welcome', to: 'ada@example.com', data: json({ name: 'Ada' }) })).rejects.toThrow('550 Mailbox unavailable')
+
+    expect(spans()[0].status).toEqual({ code: SpanStatusCode.ERROR, message: '550 Mailbox unavailable' })
+    expect(spans()[0].events.map(({ name }) => name)).toEqual(['exception'])
   })
 })

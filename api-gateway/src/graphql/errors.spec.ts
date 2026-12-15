@@ -4,8 +4,11 @@ import { HttpException } from '@nestjs/common'
 import { GraphQLError } from 'graphql'
 import pino from 'pino'
 
+import { SpanStatusCode } from '@opentelemetry/api'
+
 import { requestContext } from '../logging/request-context'
-import { createMaskError, ifNotFound, isNotFound, maskError } from './errors'
+import { inMemoryTracing } from '../testing/tracing'
+import { createMaskError, ifNotFound, isNotFound, maskError, recordOnActiveSpan } from './errors'
 
 describe('maskError', () => {
   const wrap = (originalError: Error) => new GraphQLError(originalError.message, { path: ['field'], originalError })
@@ -75,6 +78,40 @@ describe('maskError', () => {
       mask(wrap(new HttpException('Unauthorized', 401)), 'Unexpected error.')
 
       expect(error).not.toHaveBeenCalled()
+    })
+
+    it('records a masked error on the span it happened in, and only that one', () => {
+      const { mask } = setup()
+      const { tracer, spans } = inMemoryTracing()
+      const original = new Error('14 UNAVAILABLE')
+
+      tracer.startActiveSpan('masked', (span) => {
+        mask(wrap(original), 'Unexpected error.')
+        span.end()
+      })
+      tracer.startActiveSpan('shown', (span) => {
+        mask(wrap(new HttpException('Unauthorized', 401)), 'Unexpected error.')
+        span.end()
+      })
+
+      const [masked, shown] = spans()
+
+      expect(masked.status).toEqual({ code: SpanStatusCode.ERROR, message: '14 UNAVAILABLE' })
+      expect(masked.events[0]).toMatchObject({ name: 'exception', attributes: { 'exception.message': '14 UNAVAILABLE', 'exception.type': 'Error' } })
+      expect(shown.status.code).toBe(SpanStatusCode.UNSET)
+      expect(shown.events).toEqual([])
+    })
+
+    it('records what was thrown when it is not an Error, and nothing outside a span', () => {
+      const { tracer, spans } = inMemoryTracing()
+
+      expect(() => recordOnActiveSpan('boom')).not.toThrow()
+      tracer.startActiveSpan('thrown', (span) => {
+        recordOnActiveSpan('boom')
+        span.end()
+      })
+
+      expect(spans()[0].status).toEqual({ code: SpanStatusCode.ERROR, message: 'boom' })
     })
 
     it('masks without a logger', () => {

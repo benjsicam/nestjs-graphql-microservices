@@ -1,0 +1,42 @@
+# Added to the containers of api-gateway and the microservices (see kustomization.yaml):
+# the shared OpenTelemetry settings, and the resource attributes that tell where a span
+# comes from. The pods name themselves through the downward API, so the collector needs
+# no access to the Kubernetes API.
+- op: add
+  path: /spec/template/spec/containers/0/envFrom/-
+  value:
+    configMapRef:
+      name: telemetry
+- op: add
+  path: /spec/template/spec/containers/0/env/-
+  value:
+    name: K8S_POD_NAME
+    valueFrom:
+      fieldRef:
+        fieldPath: metadata.name
+- op: add
+  path: /spec/template/spec/containers/0/env/-
+  value:
+    name: K8S_POD_UID
+    valueFrom:
+      fieldRef:
+        fieldPath: metadata.uid
+- op: add
+  path: /spec/template/spec/containers/0/env/-
+  value:
+    name: K8S_NAMESPACE_NAME
+    valueFrom:
+      fieldRef:
+        fieldPath: metadata.namespace
+- op: add
+  path: /spec/template/spec/containers/0/env/-
+  value:
+    name: K8S_NODE_NAME
+    valueFrom:
+      fieldRef:
+        fieldPath: spec.nodeName
+- op: add
+  path: /spec/template/spec/containers/0/env/-
+  value:
+    name: OTEL_RESOURCE_ATTRIBUTES
+    value: deployment.environment.name=$(DEPLOYMENT_ENVIRONMENT),k8s.namespace.name=$(K8S_NAMESPACE_NAME),k8s.pod.name=$(K8S_POD_NAME),k8s.pod.uid=$(K8S_POD_UID),k8s.node.name=$(K8S_NODE_NAME)

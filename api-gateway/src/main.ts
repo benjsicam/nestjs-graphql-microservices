@@ -1,3 +1,6 @@
+// Must come first: it starts OpenTelemetry before the libraries it traces are loaded
+import './instrumentation'
+
 import { networkInterfaces } from 'os'
 
 import { NestFactory } from '@nestjs/core'

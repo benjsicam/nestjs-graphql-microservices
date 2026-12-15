@@ -200,6 +200,19 @@ jobs:
             -d '{"query":"{ postCount }"}' \
             | tee /dev/stderr | grep -q '"postCount"'
 
+      # The signup above went gateway -> users-svc -> mailer-svc: its trace must reach Jaeger
+      # whole, through the collector, with the services' spans under the gateway's.
+      - name: Tracing smoke test
+        run: |
+          for attempt in $(seq 1 30); do
+            traces="$(curl --silent "http://localhost:16686/api/v3/traces?query.service_name=mailer-svc&query.start_time_min=$(date -u -d '-10 min' +%Y-%m-%dT%H:%M:%SZ)&query.start_time_max=$(date -u -d '+1 min' +%Y-%m-%dT%H:%M:%SZ)" || true)"
+            services="$(echo "${traces}" | jq -r '[.result.resourceSpans[]?.resource.attributes[] | select(.key == "service.name") | .value.stringValue] | unique | join(",")' 2>/dev/null || true)"
+            echo "Services in the signup's trace: ${services:-none yet}"
+            if [ "${services}" = "api-gateway,mailer-svc,users-svc" ]; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+
       - name: Show service status and logs
         if: always()
         run: |

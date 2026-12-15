@@ -1,4 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { context } from '@opentelemetry/api'
+import { isTracingSuppressed } from '@opentelemetry/core'
+
+import '../testing/tracing'
 
 import { PrismaService } from './prisma.service'
 
@@ -29,6 +33,22 @@ describe('PrismaService', () => {
     vi.spyOn(service, '$queryRaw').mockResolvedValue([{ '?column?': 1 }] as any)
 
     await expect(service.isHealthy()).resolves.toBe(true)
+  })
+
+  it('checks the database without tracing it', async () => {
+    let suppressed: boolean | undefined
+
+    // Like a PrismaPromise, the query runs when it is awaited
+    vi.spyOn(service, '$queryRaw').mockImplementation((() => ({
+      then: (resolve: (value: unknown) => void) => {
+        suppressed = isTracingSuppressed(context.active())
+        resolve([])
+      }
+    })) as any)
+
+    await service.isHealthy()
+
+    expect(suppressed).toBe(true)
   })
 
   it('is unhealthy when the database fails', async () => {

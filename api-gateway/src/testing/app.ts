@@ -19,6 +19,7 @@ import { POSTS_SERVICE_CLIENT } from '../posts/posts.constants'
 import { COMMENTS_SERVICE_CLIENT } from '../comments/comments.constants'
 import { MAILER_SERVICE_CLIENT } from '../mailer/mailer.constants'
 import { PUB_SUB_SERVICE } from '../commons/commons.constants'
+import { TracedPubSub } from '../commons/traced-pubsub'
 
 export interface TestApp {
   app: NestFastifyApplication
@@ -73,7 +74,7 @@ export const startApp = async (env: Record<string, string> = {}): Promise<TestAp
     .overrideProvider(MAILER_SERVICE_CLIENT)
     .useValue(fakeClient(mailer))
     .overrideProvider(PUB_SUB_SERVICE)
-    .useValue(new PubSub())
+    .useValue(new TracedPubSub(new PubSub()))
     .overrideProvider(REDIS)
     .useValue(redis)
     .overrideProvider(HEALTH_CLIENTS)

@@ -4,7 +4,6 @@ import { ClientGrpcProxy } from '@nestjs/microservices'
 import { Resolver, Args, Mutation, ID } from '@nestjs/graphql'
 
 import { Metadata } from '@grpc/grpc-js'
-import { PubSub } from 'graphql-subscriptions'
 import { PinoLogger } from 'nestjs-pino'
 
 import { IPostsService } from './posts.interface'
@@ -15,6 +14,7 @@ import { User } from '../users/user.model'
 import { PostPayload, DeletePostPayload } from './post.model'
 import { CreatePostInput, UpdatePostInput } from './post.inputs'
 import { PUB_SUB_SERVICE } from '../commons/commons.constants'
+import { TracedPubSub } from '../commons/traced-pubsub'
 import { POSTS_SERVICE_CLIENT, POSTS_SERVICE, POST_ADDED } from './posts.constants'
 import { USER_METADATA_KEY } from '../grpc/client-options'
 import { ICommentsService } from '../comments/comments.interface'
@@ -31,7 +31,7 @@ export class PostsMutationResolver implements OnModuleInit {
     private readonly commentsServiceClient: ClientGrpcProxy,
 
     @Inject(PUB_SUB_SERVICE)
-    private readonly pubSubService: PubSub,
+    private readonly pubSubService: TracedPubSub,
 
     private readonly logger: PinoLogger
   ) {

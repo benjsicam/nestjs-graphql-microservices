@@ -63,11 +63,20 @@ export class TracedPubSub {
         // The span's parent is the publisher's span, or none when the event does not name one: never the subscription's
         const publisher = typeof traceContext === 'object' && traceContext !== null ? propagation.extract(ROOT_CONTEXT, traceContext) : ROOT_CONTEXT
         const span = tracer().startSpan(`process ${topic}`, { kind: SpanKind.CONSUMER, attributes: messagingAttributes(topic, 'process'), links }, publisher)
-        const kept = keep(event as T)
+        let kept: boolean
 
-        if (!kept) span.setAttribute('messaging.event.filtered', true)
+        try {
+          kept = keep(event as T)
 
-        span.end()
+          if (!kept) span.setAttribute('messaging.event.filtered', true)
+        } catch (error) {
+          // The subscription ends with the error: its span says why, instead of staying open
+          span.recordException(error as Error)
+          span.setStatus({ code: SpanStatusCode.ERROR, message: (error as Error).message })
+          throw error
+        } finally {
+          span.end()
+        }
 
         if (kept) return { done: false, value: event as T }
       }

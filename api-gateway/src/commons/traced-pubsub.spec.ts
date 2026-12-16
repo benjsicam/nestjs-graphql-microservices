@@ -67,6 +67,19 @@ describe('TracedPubSub', () => {
     await events.return?.()
   })
 
+  it('ends the span of an event whose filter fails, with the error, and ends the subscription with it', async () => {
+    const pubSub = new TracedPubSub(new PubSub())
+    const events = pubSub.subscribe<{ id: string }>('commentAdded', () => {
+      throw new Error('filter failed')
+    })
+    const received = events.next()
+
+    await pubSub.publish('commentAdded', { id: 'c1' })
+
+    await expect(received).rejects.toThrow('filter failed')
+    expect(span('process commentAdded')).toMatchObject({ status: { code: SpanStatusCode.ERROR, message: 'filter failed' } })
+  })
+
   it('gives each subscription its own copy of an event', async () => {
     const pubSub = new TracedPubSub(new PubSub())
     const [first, second] = [pubSub.subscribe<{ id: string }>('postAdded'), pubSub.subscribe<{ id: string }>('postAdded')]

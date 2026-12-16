@@ -69,22 +69,30 @@ The gateway refuses a longer value with `BAD_USER_INPUT`, and the web app's form
 - Every line of a request carries its request id (`x-request-id`, taken from the client when usable, else new, and sent
   back) and, when traced, `trace_id` and `span_id`.
 - Passwords, tokens, cookies and authorization headers are redacted wherever they appear. The mailer never logs the
-  recipient or the template data (it can hold a password reset link).
+  recipient or the template data (it can hold a password reset link), and replaces every email address in an SMTP
+  error (servers quote the recipient) before it is logged or recorded on a span.
 
 ### Tracing
 
 - OpenTelemetry in every service, exported over OTLP; the W3C trace context crosses gRPC calls and pub/sub events, so a
   request is one trace from the gateway to every service it reaches.
+- Live events carry their publisher's trace context in their JSON (`_traceContext`): publishing is a `send <topic>`
+  producer span, and each delivery a `process <topic>` consumer span of the same trace, linked to the stream's or
+  subscription's own; an event a filter drops is marked `messaging.event.filtered`.
+- Redis commands are spans by name only, never their arguments.
 - Spans name what was done, never personal data (no emails, passwords or tokens in attributes); sending a mail is a
-  client span of its own.
+  client span of its own (`smtp send`, with `app.mail.template`).
 
 ### Security
 
-- Auth cookies are HttpOnly and SameSite=Strict, and Secure in production. Changing the password or email revokes every
-  session.
+- Auth cookies are HttpOnly and SameSite=Strict, and Secure in production. An access token lasts 30 minutes and a
+  refresh token 48 hours, each as long as its cookie; refresh tokens are single use, and carry no email. Changing the
+  password or email revokes every session; a password reset revokes them again once the password has changed.
 - CSRF: a request that changes data must be JSON or carry the CSRF header; CORS allows only the configured origins.
-- Signups, logins, token refreshes and password reset requests are rate limited per client address, and logins and
-  reset requests per account too, with the same answer whether or not the account exists.
+- Signups, logins, token refreshes and password reset requests are rate limited per client address, and reset requests
+  per account too, with the same answer whether or not the account exists. Failed logins count per account and client
+  address (10 in 15 minutes) and per account (100), reserved before the check and cleared by a successful login, so
+  that someone else's wrong passwords do not lock the owner out.
 - Mail: one plain recipient per message, only the fields a template declares, `http(s)` links only, and a plain text
   alternative with every HTML mail.
 

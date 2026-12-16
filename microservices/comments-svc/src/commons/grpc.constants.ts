@@ -7,7 +7,8 @@ export const RPC_METHODS = {
   COUNT: 'count',
   CREATE: 'create',
   UPDATE: 'update',
-  DELETE_MANY: 'deleteMany'
+  DELETE_MANY: 'deleteMany',
+  SET_POST_VISIBILITY: 'setPostVisibility'
 } as const
 
 /** The metadata key that carries the id of the user making a change (see the gateway's grpc/client-options.ts). */

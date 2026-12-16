@@ -10,6 +10,7 @@ import { Field } from '../ui/Field'
 import { FormPage } from '../ui/FormPage'
 import { useForm } from '../ui/use-form'
 import { FORGOT_PASSWORD } from './auth.operations'
+import { EMAIL_MAX_LENGTH } from '../app/limits.constants'
 
 export const ForgotPasswordPage = () => {
   const { values, field } = useForm({ email: '' })
@@ -35,7 +36,7 @@ export const ForgotPasswordPage = () => {
         <SuccessMessage>If {values.email} has an account, a reset link is on its way. It works once, for a limited time.</SuccessMessage>
       ) : (
         <form className="form" onSubmit={submit}>
-          <Field label="Email" type="email" autoComplete="email" required {...field('email')} />
+          <Field label="Email" type="email" maxLength={EMAIL_MAX_LENGTH} autoComplete="email" required {...field('email')} />
           <ErrorMessage error={forgotPassword.error} />
           <Button type="submit" busy={forgotPassword.isPending} busyLabel="Sending…">
             Send reset link

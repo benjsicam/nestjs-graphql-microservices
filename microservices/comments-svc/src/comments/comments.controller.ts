@@ -4,7 +4,7 @@ import { Metadata, status } from '@grpc/grpc-js'
 import { get, isEmpty } from 'lodash'
 
 import { IBatchQuery, ICount, Iid, IQuery } from '../commons/commons.interface'
-import { ICommentsService, ICommentUpdateInput } from './comments.interface'
+import { ICommentsService, ICommentUpdateInput, IPostVisibility } from './comments.interface'
 import { IConnection } from '../commons/cursor-pagination.interface'
 import { notFound } from '../commons/rpc-errors'
 import { toBatchWheres, toFindManyArgs, toSelect, toWhere } from '../commons/query-args'
@@ -83,5 +83,12 @@ export class CommentsController {
     const count: number = await this.service.deleteMany({ where: toWhere(query.where) })
 
     return { count }
+  }
+
+  @GrpcMethod(COMMENTS_SERVICE, RPC_METHODS.SET_POST_VISIBILITY)
+  async setPostVisibility({ post, draft, author }: IPostVisibility): Promise<ICount> {
+    if (isEmpty(post) || isEmpty(author)) throw new RpcException({ code: status.INVALID_ARGUMENT, message: ERROR_MESSAGES.INVALID_DATA })
+
+    return { count: await this.service.setPostVisibility({ post, draft: draft === true, author }) }
   }
 }

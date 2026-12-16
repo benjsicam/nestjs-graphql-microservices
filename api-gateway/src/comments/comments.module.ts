@@ -11,12 +11,13 @@ import { CommentsSubscriptionResolver } from './comments-subscription.resolver'
 import { UtilsModule } from '../utils/utils.module'
 import { grpcChannelOptions } from '../grpc/client-options'
 import { LoadersModule } from '../loaders/loaders.module'
+import { PostsModule } from '../posts/posts.module'
 import { CommonsModule } from '../commons/commons.module'
 import { ENV } from '../commons/env.constants'
 import { COMMENTS_SERVICE_CLIENT, COMMENT_PACKAGE } from './comments.constants'
 
 @Module({
-  imports: [ConfigModule, CommonsModule, UtilsModule, forwardRef(() => LoadersModule)],
+  imports: [ConfigModule, CommonsModule, UtilsModule, forwardRef(() => LoadersModule), forwardRef(() => PostsModule)],
   providers: [
     CommentsTypeResolver,
     CommentsQueryResolver,

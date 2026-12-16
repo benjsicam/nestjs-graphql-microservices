@@ -8,6 +8,13 @@ export interface ICommentUpdateInput {
   data: CommentDto
 }
 
+/** Whether a post is a draft, and who wrote it: the visibility of every comment on it. */
+export interface IPostVisibility {
+  post: string
+  draft: boolean
+  author: string
+}
+
 export interface ICommentsService {
   findMany(args?: IFindManyArgs<Prisma.CommentWhereInput>): Promise<IConnection<CommentDto>>
   findUnique(id: string): Promise<CommentDto | null>
@@ -16,4 +23,5 @@ export interface ICommentsService {
   create(comment: CommentDto): Promise<CommentDto>
   update(id: string, comment: CommentDto): Promise<CommentDto>
   deleteMany(args: IWhereArgs<Prisma.CommentWhereInput>): Promise<number>
+  setPostVisibility(visibility: IPostVisibility): Promise<number>
 }

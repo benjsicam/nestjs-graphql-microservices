@@ -22,7 +22,8 @@ describe('CommentsController', () => {
       count: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
-      deleteMany: vi.fn()
+      deleteMany: vi.fn(),
+      setPostVisibility: vi.fn()
     }
 
     controller = new CommentsController(service)
@@ -173,6 +174,28 @@ describe('CommentsController', () => {
 
       await expect(controller.deleteMany({ where: '{"id":"a"}' })).resolves.toEqual({ count: 1 })
       expect(service.deleteMany).toHaveBeenCalledWith({ where: { id: 'a' } })
+    })
+  })
+
+  describe('setPostVisibility', () => {
+    it('wraps the updated count in an object', async () => {
+      service.setPostVisibility.mockResolvedValue(3)
+
+      await expect(controller.setPostVisibility({ post: 'p', draft: true, author: 'u' })).resolves.toEqual({ count: 3 })
+      expect(service.setPostVisibility).toHaveBeenCalledWith({ post: 'p', draft: true, author: 'u' })
+    })
+
+    it('reads a missing draft as false, as proto3 leaves it out', async () => {
+      service.setPostVisibility.mockResolvedValue(0)
+
+      await controller.setPostVisibility({ post: 'p', author: 'u' } as never)
+      expect(service.setPostVisibility).toHaveBeenCalledWith({ post: 'p', draft: false, author: 'u' })
+    })
+
+    it('refuses a call without a post or an author', async () => {
+      await expect(controller.setPostVisibility({ post: '', draft: true, author: 'u' })).rejects.toBeInstanceOf(RpcException)
+      await expect(controller.setPostVisibility({ post: 'p', draft: true, author: '' })).rejects.toBeInstanceOf(RpcException)
+      expect(service.setPostVisibility).not.toHaveBeenCalled()
     })
   })
 })

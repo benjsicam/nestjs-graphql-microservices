@@ -10,6 +10,7 @@ import { FormPage } from '../ui/FormPage'
 import { useForm } from '../ui/use-form'
 import type { FromLocationState } from './RequireAuth'
 import { useLogin, useSession } from './session'
+import { EMAIL_MAX_LENGTH } from '../app/limits.constants'
 
 /** What a page that sends the user to log in tells the login page. */
 export interface LoginLocationState extends FromLocationState {
@@ -48,7 +49,7 @@ export const LoginPage = () => {
       }
     >
       <form className="form" onSubmit={submit}>
-        <Field label="Email" type="email" autoComplete="email" required {...field('email')} />
+        <Field label="Email" type="email" maxLength={EMAIL_MAX_LENGTH} autoComplete="email" required {...field('email')} />
         <Field label="Password" type="password" autoComplete="current-password" required {...field('password')} />
         {hasErrorCode(login.error, ERROR_CODES.BAD_USER_INPUT) ? (
           <p className="feedback feedback--error" role="alert">

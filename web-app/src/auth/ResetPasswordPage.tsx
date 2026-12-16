@@ -11,6 +11,7 @@ import { FormPage } from '../ui/FormPage'
 import { useForm } from '../ui/use-form'
 import { PASSWORD_MIN_LENGTH } from './auth.constants'
 import { RESET_PASSWORD } from './auth.operations'
+import { PASSWORD_MAX_LENGTH } from '../app/limits.constants'
 
 /** Where the password reset link in the mail leads, with its token in the query. */
 export const ResetPasswordPage = () => {
@@ -48,6 +49,7 @@ export const ResetPasswordPage = () => {
             type="password"
             autoComplete="new-password"
             minLength={PASSWORD_MIN_LENGTH}
+            maxLength={PASSWORD_MAX_LENGTH}
             required
             hint={`At least ${PASSWORD_MIN_LENGTH} characters.`}
             {...field('newPassword')}

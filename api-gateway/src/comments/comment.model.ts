@@ -19,6 +19,12 @@ export class Comment {
 
   post?: string
 
+  /** Whether the post is a draft (left out when false): only the post's author may then read the comment. Not part of the schema. */
+  postDraft?: boolean
+
+  /** The post's author. Not part of the schema. */
+  postAuthor?: string
+
   @Field(() => DateTime)
   createdAt: string
 

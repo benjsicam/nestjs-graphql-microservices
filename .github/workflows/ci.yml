@@ -92,6 +92,10 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Fails on a known high or critical vulnerability in what ships (the dev tools are left out)
+      - name: Known vulnerabilities
+        run: npm audit --omit=dev --audit-level=high
+
       - name: Lint
         run: npm run lint
 
@@ -139,6 +143,10 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      # Fails on a known high or critical vulnerability in what ships (the dev tools are left out)
+      - name: Known vulnerabilities
+        run: npm audit --omit=dev --audit-level=high
 
       - name: Lint
         run: npm run lint

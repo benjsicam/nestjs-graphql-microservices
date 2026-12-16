@@ -17,6 +17,7 @@ import { useFreshIds } from '../ui/use-fresh-ids'
 import { CommentEntry } from './CommentEntry'
 import { COMMENT_ADDED, CREATE_COMMENT } from './comments.operations'
 import { COMMENTS_QUERY_KEYS, commentCountQuery, postCommentsQuery, type CommentItem } from './comments.queries'
+import { COMMENT_MAX_LENGTH } from '../app/limits.constants'
 
 /** Adds a comment to the post's list (unless it has it already) and counts the comments again. */
 const useAddComment = (post: string) => {
@@ -46,7 +47,7 @@ const CommentForm = ({ post }: { post: string }) => {
 
   return (
     <form className="form form--wide comment-form" onSubmit={submit}>
-      <TextAreaField label="Add a comment" required rows={3} {...field('text')} />
+      <TextAreaField label="Add a comment" maxLength={COMMENT_MAX_LENGTH} required rows={3} {...field('text')} />
       <ErrorMessage error={createComment.error} />
       <Button type="submit" busy={createComment.isPending} busyLabel="Posting…">
         Post comment

@@ -68,7 +68,7 @@ export class CommentsMutationResolver implements OnModuleInit {
       })
     )
 
-    // The post may have been unpublished meanwhile, after its comments were hidden but before this one was created
+    // The post may have been unpublished, or published, meanwhile: its comments were hidden or shown before this one existed
     await this.recheckVisibility(comment)
 
     // The comment is saved by then: a failure to announce it is logged, so that a retry does not post it twice
@@ -78,35 +78,50 @@ export class CommentsMutationResolver implements OnModuleInit {
   }
 
   /**
-   * Hides a new comment, with the other comments of its post, if the post is a draft by now: one unpublished between
-   * createComment's look at it and the comment's creation hid its comments before this one existed. A post that cannot
-   * be read is taken to be as it was (logged). If hiding fails, the comment is taken back, so that no draft shows it to
-   * others, and the failure is answered, for the client to retry.
+   * Brings a new comment in line with its post, which may have changed between createComment's look at it and the
+   * comment's creation: a post unpublished meanwhile hid its comments before this one existed, and a draft published
+   * meanwhile showed them. A comment whose post can no longer be read (deleted, or the posts service failing) is taken
+   * back, and so is one that cannot be hidden on a draft, and the request fails, for the client to retry.
    */
   private async recheckVisibility(comment: Comment): Promise<void> {
-    if (comment.postDraft === true) return
-
     const post: Post | null = await lastValueFrom(this.postsService.findUnique({ id: comment.post }))
       .catch(ifNotFound(null))
-      .catch((error: unknown) => {
-        this.logger.error({ err: error, commentId: comment.id }, 'Failed to check the visibility of a new comment')
+      .catch(async (error: unknown) => {
+        await this.takeBack(comment)
 
-        return null
+        throw error
       })
 
-    if (!post || post.published) return
+    if (!post) {
+      await this.takeBack(comment)
 
-    comment.postDraft = true
+      throw userInputError(ERROR_MESSAGES.POST_NOT_FOUND)
+    }
+
+    const draft = !post.published
+
+    if ((comment.postDraft === true) === draft) return
 
     try {
-      await lastValueFrom(this.commentsService.setPostVisibility({ post: post.id, draft: true, author: post.author }))
+      await lastValueFrom(this.commentsService.setPostVisibility({ post: post.id, draft, author: post.author }))
+
+      comment.postDraft = draft
     } catch (error) {
-      await lastValueFrom(this.commentsService.deleteMany({ where: JSON.stringify({ id: comment.id }) })).catch((deleteError: unknown) =>
-        this.logger.error({ err: deleteError, commentId: comment.id }, 'Failed to take back a comment on a post that became a draft')
-      )
+      // Left hidden on a post published meanwhile, the comment is its post author's alone until the post changes again:
+      // logged. Left visible on a draft, it would show the draft to others.
+      if (!draft) return this.logger.error({ err: error, commentId: comment.id }, 'Failed to show a new comment on a post published meanwhile')
+
+      await this.takeBack(comment)
 
       throw error
     }
+  }
+
+  /** Deletes a new comment that must not stay (logged if that fails too). */
+  private async takeBack(comment: Comment): Promise<void> {
+    await lastValueFrom(this.commentsService.deleteMany({ where: JSON.stringify({ id: comment.id }) })).catch((error: unknown) =>
+      this.logger.error({ err: error, commentId: comment.id }, 'Failed to take back a new comment')
+    )
   }
 
   @Mutation(() => CommentPayload)

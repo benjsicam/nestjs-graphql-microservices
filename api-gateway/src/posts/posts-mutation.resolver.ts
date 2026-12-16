@@ -84,15 +84,22 @@ export class PostsMutationResolver implements OnModuleInit {
     const wasDraft = data.published === true && (await this.isDraft(id))
 
     // The comments of a post that becomes a draft are hidden before it changes, and only when the caller is its
-    // author: if that fails, the post stays published, with its comments
-    let hidden = false
+    // author: if that fails, the post stays published, with its comments (shown again if some were hidden by then)
+    let unpublishing = false
+    let wasPublished = false
 
     if (data.published === false) {
       const current = await lastValueFrom(this.postsService.findUnique({ id }))
 
       if (current.author === user.id) {
-        await lastValueFrom(this.commentsService.setPostVisibility({ post: id, draft: true, author: user.id }))
-        hidden = current.published === true
+        unpublishing = true
+        wasPublished = current.published === true
+
+        await lastValueFrom(this.commentsService.setPostVisibility({ post: id, draft: true, author: user.id })).catch(async (error: unknown) => {
+          if (wasPublished) await this.showCommentsAgain(id, user.id)
+
+          throw error
+        })
       }
     }
 
@@ -107,15 +114,16 @@ export class PostsMutationResolver implements OnModuleInit {
         metadata
       )
     ).catch(async (error: unknown) => {
-      // The post did not change: its comments, hidden for it, are shown again (logged if that fails too)
-      if (hidden) {
-        await lastValueFrom(this.commentsService.setPostVisibility({ post: id, draft: false, author: user.id })).catch((showError: unknown) =>
-          this.logger.error({ err: showError, postId: id }, 'Failed to show again the comments of a post that stayed published')
-        )
-      }
+      // The post did not change: its comments, hidden for it, are shown again
+      if (wasPublished) await this.showCommentsAgain(id, user.id)
 
       throw error
     })
+
+    // Hidden again once the post is a draft: a comment created meanwhile, by someone who found the post published, is
+    // hidden too (createComment checks the post once more after it creates one). A failure is answered as one, so that
+    // the client retries: the update is idempotent
+    if (unpublishing && !post.published) await lastValueFrom(this.commentsService.setPostVisibility({ post: id, draft: true, author: user.id }))
 
     // Announced first: a retry after a failure below finds the post published already, and would not announce it. The
     // post is saved by then, so a failure to announce it is logged
@@ -125,6 +133,13 @@ export class PostsMutationResolver implements OnModuleInit {
     if (post.published && data.published === true) await lastValueFrom(this.commentsService.setPostVisibility({ post: id, draft: false, author: post.author }))
 
     return { post }
+  }
+
+  /** Shows again the comments of a post that stays published (logged if that fails). */
+  private async showCommentsAgain(post: string, author: string): Promise<void> {
+    await lastValueFrom(this.commentsService.setPostVisibility({ post, draft: false, author })).catch((error: unknown) =>
+      this.logger.error({ err: error, postId: post }, 'Failed to show again the comments of a post that stayed published')
+    )
   }
 
   private async isDraft(id: string): Promise<boolean> {

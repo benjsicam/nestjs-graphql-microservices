@@ -12,8 +12,18 @@ export interface TemplateDefinition {
   text: (context: Record<string, unknown>) => string
 }
 
-/** A value of a checked context as text: a list joined with commas. */
-const show = (value: unknown): string => (Array.isArray(value) ? value.join(', ') : String(value))
+/**
+ * A value of a checked context as one line of text, a list joined with commas: a line break in a name or a title would
+ * otherwise start a paragraph of its own, which would read as the mail's own words.
+ */
+const show = (value: unknown): string => (Array.isArray(value) ? value.join(', ') : String(value)).replace(/\s*[\r\n]+\s*/g, ' ')
+
+/** Text quoted on every line, as mail clients quote, so that no line of it reads as the mail's own words. */
+const quote = (value: unknown): string =>
+  String(value)
+    .split(/\r\n|\r|\n/)
+    .map((line) => (line ? `> ${line}` : '>'))
+    .join('\n')
 
 /** Paragraphs of plain text, separated by a blank line. */
 const paragraphs = (...lines: string[]): string => `${lines.join('\n\n')}\n`
@@ -56,7 +66,7 @@ export const TEMPLATES: Record<string, TemplateDefinition> = {
     fields: { name: 'text', changes: 'list' },
     text: (c) => paragraphs(`Hi ${show(c.name)},`, `Your GraphQL Blog profile was updated. Changed: ${show(c.changes)}.`, 'If you did not make this change, change your password, as someone else may have access to your account.')
   },
-  'new-comment': { subject: 'New comment on your post', fields: { postAuthor: 'text', commentAuthor: 'text', comment: 'text', post: 'text' }, text: (c) => paragraphs(`Hi ${show(c.postAuthor)},`, `${show(c.commentAuthor)} commented on your post "${show(c.post)}":`, `> ${show(c.comment)}`) }
+  'new-comment': { subject: 'New comment on your post', fields: { postAuthor: 'text', commentAuthor: 'text', comment: 'text', post: 'text' }, text: (c) => paragraphs(`Hi ${show(c.postAuthor)},`, `${show(c.commentAuthor)} commented on your post "${show(c.post)}":`, quote(c.comment)) }
 }
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0

@@ -11,12 +11,13 @@ import { PostsSubscriptionResolver } from './posts-subscription.resolver'
 import { UtilsModule } from '../utils/utils.module'
 import { grpcChannelOptions } from '../grpc/client-options'
 import { LoadersModule } from '../loaders/loaders.module'
+import { CommentsModule } from '../comments/comments.module'
 import { CommonsModule } from '../commons/commons.module'
 import { ENV } from '../commons/env.constants'
 import { POSTS_SERVICE_CLIENT, POST_PACKAGE } from './posts.constants'
 
 @Module({
-  imports: [ConfigModule, CommonsModule, UtilsModule, forwardRef(() => LoadersModule)],
+  imports: [ConfigModule, CommonsModule, UtilsModule, forwardRef(() => LoadersModule), forwardRef(() => CommentsModule)],
   providers: [
     PostsTypeResolver,
     PostsQueryResolver,

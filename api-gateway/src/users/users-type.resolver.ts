@@ -5,6 +5,7 @@ import { get } from 'lodash'
 import { User } from './user.model'
 import { CommentsConnection } from '../comments/comment.model'
 import { CommentsArgs } from '../comments/comment.args'
+import { commentsVisibleTo } from '../comments/comment-visibility'
 import { DataLoaders } from '../loaders/data-loaders'
 import { PostsConnection, visibleTo } from '../posts/post.model'
 import { EmailAddress } from '../graphql/scalars'
@@ -51,7 +52,8 @@ export class UsersTypeResolver {
     @Context() context: object,
     @Info() info: GraphQLResolveInfo
   ): Promise<CommentsConnection> {
-    const query = this.queryUtils.findMany([this.queryUtils.search('text', q), where], orderBy, { first, last, before, after })
+    // The comments on published posts, and on the viewer's own drafts
+    const query = this.queryUtils.findMany([commentsVisibleTo(viewerOf(context)), this.queryUtils.search('text', q), where], orderBy, { first, last, before, after })
 
     return this.loaders.of(context, info).commentsBy('author', query).load(user.id)
   }

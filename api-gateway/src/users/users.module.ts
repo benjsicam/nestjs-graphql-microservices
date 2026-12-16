@@ -12,11 +12,13 @@ import { grpcChannelOptions } from '../grpc/client-options'
 import { AuthModule } from '../auth/auth.module'
 import { MailerModule } from '../mailer/mailer.module'
 import { LoadersModule } from '../loaders/loaders.module'
+import { PostsModule } from '../posts/posts.module'
+import { CommentsModule } from '../comments/comments.module'
 import { ENV } from '../commons/env.constants'
 import { USERS_SERVICE_CLIENT, USER_PACKAGE } from './users.constants'
 
 @Module({
-  imports: [ConfigModule, UtilsModule, MailerModule, forwardRef(() => AuthModule), forwardRef(() => LoadersModule)],
+  imports: [ConfigModule, UtilsModule, MailerModule, forwardRef(() => AuthModule), forwardRef(() => LoadersModule), forwardRef(() => PostsModule), forwardRef(() => CommentsModule)],
   providers: [
     UsersTypeResolver,
     UsersQueryResolver,

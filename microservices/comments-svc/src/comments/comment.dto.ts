@@ -6,4 +6,6 @@ export class CommentDto {
   readonly createdAt?: string
   readonly updatedAt?: string
   readonly version?: number
+  readonly postDraft?: boolean
+  readonly postAuthor?: string
 }

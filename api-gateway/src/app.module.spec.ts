@@ -12,6 +12,7 @@ import { POSTS_SERVICE_CLIENT } from './posts/posts.constants'
 import { COMMENTS_SERVICE_CLIENT } from './comments/comments.constants'
 import { MAILER_SERVICE_CLIENT } from './mailer/mailer.constants'
 import { PUB_SUB_SERVICE } from './commons/commons.constants'
+import { TracedPubSub } from './commons/traced-pubsub'
 
 describe('AppModule', () => {
   beforeAll(() => {
@@ -37,12 +38,12 @@ describe('AppModule', () => {
     expect(moduleRef.get(POSTS_SERVICE_CLIENT).getService).toBeDefined()
     expect(moduleRef.get(COMMENTS_SERVICE_CLIENT).getService).toBeDefined()
     expect(moduleRef.get(MAILER_SERVICE_CLIENT, { strict: false }).getService).toBeDefined()
-    expect(moduleRef.get(PUB_SUB_SERVICE, { strict: false })).toBeInstanceOf(RedisPubSub)
+    expect(moduleRef.get<TracedPubSub>(PUB_SUB_SERVICE, { strict: false }).engine).toBeInstanceOf(RedisPubSub)
     expect(Object.keys(moduleRef.get(HEALTH_CLIENTS))).toEqual(['users', 'posts', 'comments'])
     // Connects on first use
     expect(moduleRef.get(REDIS, { strict: false })).toEqual(expect.objectContaining({ status: 'wait', options: expect.objectContaining({ keyPrefix: 'gateway:' }) }))
     expect(moduleRef.get(REDIS, { strict: false })).toBeInstanceOf(Redis)
 
-    await moduleRef.get<RedisPubSub>(PUB_SUB_SERVICE, { strict: false }).close()
+    await (moduleRef.get<TracedPubSub>(PUB_SUB_SERVICE, { strict: false }).engine as RedisPubSub).close()
   })
 })

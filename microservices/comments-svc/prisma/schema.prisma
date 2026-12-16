@@ -26,8 +26,14 @@ model Comment {
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
   /// Optimistic-locking version, incremented on every update.
   version   Int      @default(0)
+  /// Whether the post is a draft: the comments of a draft are its author's alone to read. Kept in step by the gateway
+  /// (see setPostVisibility), which neither versions nor dates the change, since the comment itself does not change.
+  postDraft  Boolean @default(false) @map("post_draft")
+  /// Ref: User. The author of the post, who may read its comments while it is a draft.
+  postAuthor String? @map("post_author") @db.Uuid
 
   @@index([author])
   @@index([post])
+  @@index([postAuthor])
   @@map("comments")
 }

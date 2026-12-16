@@ -337,6 +337,17 @@ describe('API gateway (end to end)', () => {
   })
 
   describe('auth', () => {
+    it('keeps a session for two days without a visit, as long as its refresh cookie, and an access token for half an hour', async () => {
+      const { cookies } = await signupAndLogin()
+      const lifetime = (cookie: string): number => {
+        const { iat, exp } = JSON.parse(Buffer.from(cookie.split(';')[0].split('=')[1].split('.')[1], 'base64url').toString())
+
+        return exp - iat
+      }
+
+      expect(cookies.map(lifetime)).toEqual([1800, 172800])
+    })
+
     it('signs up, logs in, reads the profile and logs out', async () => {
       const { user, cookie, cookies } = await signupAndLogin()
 
@@ -1230,6 +1241,240 @@ describe('API gateway (end to end)', () => {
       const deletedPost = await gql('mutation($id: ID!) { deletePost(id: $id) { count } }', { id: post.id }, cookie)
       expect(deletedPost.body.data.deletePost.count).toBe(1)
     })
+
+    const createPost = async (cookie: string, title: string, published: boolean) =>
+      (await gql('mutation($data: CreatePostInput!) { createPost(data: $data) { post { id } } }', { data: { title, body: 'Body', published } }, cookie)).body.data.createPost.post
+    const createComment = (cookie: string, post: string, text = 'Nice') =>
+      gql('mutation($data: CreateCommentInput!) { createComment(data: $data) { comment { id } } }', { data: { text, post } }, cookie)
+    const setPublished = (cookie: string, id: string, published: boolean) =>
+      gql('mutation($id: ID!, $data: UpdatePostInput!) { updatePost(id: $id, data: $data) { post { published } } }', { id, data: { published } }, cookie)
+    const messages = (body: any) => body.errors?.map(({ message }) => message)
+
+    it("refuses a comment on another user's draft, or on no post", async () => {
+      const author = await signupAndLogin()
+      const other = await signupAndLogin('rafa@example.com')
+      const draft = await createPost(author.cookie, 'Draft', false)
+
+      for (const post of [draft.id, 'no-such-post']) {
+        expect(messages((await createComment(other.cookie, post)).body)).toEqual(['Post not found.'])
+      }
+
+      expect((await createComment(author.cookie, draft.id, 'Note to self')).body.errors).toBeUndefined()
+      expect(comments.rows).toEqual([expect.objectContaining({ text: 'Note to self', postDraft: true, postAuthor: author.user.id })])
+    })
+
+    it('hides the comments of a post while it is a draft, but from its author, and shows them once it is published again', async () => {
+      const author = await signupAndLogin()
+      const other = await signupAndLogin('rafa@example.com')
+      const post = await createPost(author.cookie, 'Published', true)
+      await createComment(other.cookie, post.id)
+
+      const visible = async (cookie = '') => {
+        const { body } = await gql('{ comments { edges { node { text } } } commentCount }', {}, cookie)
+
+        return { texts: body.data.comments.edges.map(({ node }) => node.text), count: body.data.commentCount }
+      }
+      const ofUser = async (cookie: string) => (await gql('query($id: ID!) { user(id: $id) { comments { edges { node { text } } } } }', { id: other.user.id }, cookie)).body.data.user.comments.edges
+
+      expect((await setPublished(author.cookie, post.id, false)).body.errors).toBeUndefined()
+
+      expect(await visible()).toEqual({ texts: [], count: 0 })
+      expect(await visible(other.cookie)).toEqual({ texts: [], count: 0 })
+      expect(await ofUser(other.cookie)).toEqual([])
+      expect(await visible(author.cookie)).toEqual({ texts: ['Nice'], count: 1 })
+
+      expect((await setPublished(author.cookie, post.id, true)).body.errors).toBeUndefined()
+      expect(await visible()).toEqual({ texts: ['Nice'], count: 1 })
+    })
+
+    const unavailable = () => throwError(() => Object.assign(new Error('14 UNAVAILABLE'), { code: 14, details: 'No connection established' }))
+    const codes = (body: any) => body.errors?.map(({ extensions }) => extensions.code)
+
+    it('shows the comments again when the post cannot be unpublished', async () => {
+      const author = await signupAndLogin()
+      const other = await signupAndLogin('rafa@example.com')
+      const post = await createPost(author.cookie, 'Published', true)
+      await createComment(other.cookie, post.id)
+      vi.spyOn(posts, 'update').mockReturnValueOnce(unavailable())
+
+      expect(codes((await setPublished(author.cookie, post.id, false)).body)).toEqual(['INTERNAL_SERVER_ERROR'])
+      expect(comments.calls.filter(({ method }) => method === 'setPostVisibility').map(({ args }) => args[0].draft)).toEqual([true, false])
+      expect((await gql('{ commentCount }')).body.data.commentCount).toBe(1)
+    })
+
+    // Unpublished between createComment's look at the post and the comment's creation
+    const unpublishOnCreate = () =>
+      vi.spyOn(comments, 'create').mockImplementationOnce((data) => {
+        posts.rows[0].published = false
+
+        return FakeService.prototype.create.call(comments, data)
+      })
+
+    it('takes back a new comment that cannot be hidden, on a post unpublished meanwhile', async () => {
+      const author = await signupAndLogin()
+      const other = await signupAndLogin('rafa@example.com')
+      const post = await createPost(author.cookie, 'Published', true)
+      unpublishOnCreate()
+      vi.spyOn(comments, 'setPostVisibility').mockReturnValueOnce(unavailable())
+
+      expect(codes((await createComment(other.cookie, post.id)).body)).toEqual(['INTERNAL_SERVER_ERROR'])
+      expect(comments.rows).toEqual([])
+    })
+
+    it('hides a new comment on a post unpublished meanwhile', async () => {
+      const author = await signupAndLogin()
+      const other = await signupAndLogin('rafa@example.com')
+      const post = await createPost(author.cookie, 'Published', true)
+      unpublishOnCreate()
+
+      expect((await createComment(other.cookie, post.id)).body.errors).toBeUndefined()
+      expect(comments.rows).toEqual([expect.objectContaining({ postDraft: true, postAuthor: author.user.id })])
+      expect((await gql('{ commentCount }')).body.data.commentCount).toBe(0)
+    })
+
+    it('shows the comments again when hiding them fails part way', async () => {
+      const author = await signupAndLogin()
+      const other = await signupAndLogin('rafa@example.com')
+      const post = await createPost(author.cookie, 'Published', true)
+      await createComment(other.cookie, post.id)
+      vi.spyOn(comments, 'setPostVisibility').mockImplementationOnce((visibility) => {
+        FakeService.prototype.setPostVisibility.call(comments, visibility)
+
+        return unavailable()
+      })
+
+      expect(codes((await setPublished(author.cookie, post.id, false)).body)).toEqual(['INTERNAL_SERVER_ERROR'])
+      expect(posts.rows[0].published).toBe(true)
+      expect((await gql('{ commentCount }')).body.data.commentCount).toBe(1)
+    })
+
+    it('hides a comment created while its post was being unpublished', async () => {
+      const author = await signupAndLogin()
+      const other = await signupAndLogin('rafa@example.com')
+      const post = await createPost(author.cookie, 'Published', true)
+      // Created between the hiding of the post's comments and the post's change, by someone who found it published
+      vi.spyOn(posts, 'update').mockImplementationOnce((query, metadata) => {
+        comments.rows.push({ id: 'meanwhile', text: 'Meanwhile', post: post.id, author: other.user.id, postDraft: false, postAuthor: author.user.id, version: 0 })
+
+        return FakeService.prototype.update.call(posts, query, metadata)
+      })
+
+      expect((await setPublished(author.cookie, post.id, false)).body.errors).toBeUndefined()
+      expect((await gql('{ commentCount }')).body.data.commentCount).toBe(0)
+    })
+
+    it('takes back a new comment on a post deleted meanwhile', async () => {
+      const author = await signupAndLogin()
+      const other = await signupAndLogin('rafa@example.com')
+      const post = await createPost(author.cookie, 'Published', true)
+      vi.spyOn(comments, 'create').mockImplementationOnce((data) => {
+        posts.rows.length = 0
+
+        return FakeService.prototype.create.call(comments, data)
+      })
+
+      expect(messages((await createComment(other.cookie, post.id)).body)).toEqual(['Post not found.'])
+      expect(comments.rows).toEqual([])
+    })
+
+    it('takes back a new comment when its post cannot be read again', async () => {
+      const author = await signupAndLogin()
+      const other = await signupAndLogin('rafa@example.com')
+      const post = await createPost(author.cookie, 'Published', true)
+      vi.spyOn(posts, 'findUnique')
+        .mockImplementationOnce((query) => FakeService.prototype.findUnique.call(posts, query))
+        .mockReturnValueOnce(unavailable())
+
+      expect(codes((await createComment(other.cookie, post.id)).body)).toEqual(['INTERNAL_SERVER_ERROR'])
+      expect(comments.rows).toEqual([])
+    })
+
+    it('shows a new comment on a draft published meanwhile', async () => {
+      const author = await signupAndLogin()
+      const draft = await createPost(author.cookie, 'Draft', false)
+      vi.spyOn(comments, 'create').mockImplementationOnce((data) => {
+        posts.rows[0].published = true
+
+        return FakeService.prototype.create.call(comments, data)
+      })
+
+      expect((await createComment(author.cookie, draft.id, 'First')).body.errors).toBeUndefined()
+      expect((await gql('{ commentCount }')).body.data.commentCount).toBe(1)
+    })
+
+    it("does not hide the comments of another user's post", async () => {
+      const author = await signupAndLogin()
+      const other = await signupAndLogin('rafa@example.com')
+      const post = await createPost(author.cookie, 'Published', true)
+      await createComment(other.cookie, post.id)
+
+      expect((await setPublished(other.cookie, post.id, false)).body.errors).toBeDefined()
+      expect(comments.calls.filter(({ method }) => method === 'setPostVisibility')).toEqual([])
+      expect((await gql('{ commentCount }')).body.data.commentCount).toBe(1)
+    })
+
+    it('deletes the comments of a deleted post', async () => {
+      const author = await signupAndLogin()
+      const other = await signupAndLogin('rafa@example.com')
+      const post = await createPost(author.cookie, 'Short lived', true)
+      await createComment(other.cookie, post.id)
+
+      await gql('mutation($id: ID!) { deletePost(id: $id) { count } }', { id: post.id }, author.cookie)
+
+      expect(comments.rows).toEqual([])
+    })
+
+    it('deletes everything an account wrote with it, and the comments others left on its posts', async () => {
+      const author = await signupAndLogin()
+      const other = await signupAndLogin('rafa@example.com')
+      const mine = await createPost(author.cookie, 'Mine', true)
+      const theirs = await createPost(other.cookie, 'Theirs', true)
+      await createComment(other.cookie, mine.id, 'On mine')
+      await createComment(author.cookie, theirs.id, 'On theirs')
+      await createComment(other.cookie, theirs.id, 'Kept')
+
+      const deleted = await gql('mutation { deleteAccount { count } }', {}, author.cookie)
+
+      expect(deleted.body.data.deleteAccount.count).toBe(1)
+      expect(deleted.cookies.some((cookie) => cookie.startsWith('access-token=;'))).toBe(true)
+      expect(posts.rows.map(({ title }) => title)).toEqual(['Theirs'])
+      expect(comments.rows.map(({ text }) => text)).toEqual(['Kept'])
+      expect(users.rows.map(({ email }) => email)).toEqual(['rafa@example.com'])
+    })
+
+    describe('input limits', () => {
+      it.each([
+        ['an empty title', { title: '', body: 'Body', published: true }, 'title must be 1 to 200 characters.'],
+        ['a title that is too long', { title: 'a'.repeat(201), body: 'Body', published: true }, 'title must be 1 to 200 characters.'],
+        ['a body that is too long', { title: 'Title', body: 'a'.repeat(20001), published: true }, 'body must be at most 20000 characters.']
+      ])('refuses a post with %s', async (_, data, message) => {
+        const { cookie } = await signupAndLogin()
+
+        expect(messages((await gql('mutation($data: CreatePostInput!) { createPost(data: $data) { post { id } } }', { data }, cookie)).body)).toEqual([message])
+        expect(posts.rows).toEqual([])
+      })
+
+      it.each([
+        ['an empty comment', ''],
+        ['a comment that is too long', 'a'.repeat(2001)]
+      ])('refuses %s', async (_, text) => {
+        const { cookie } = await signupAndLogin()
+
+        expect(messages((await createComment(cookie, 'any', text)).body)).toEqual(['text must be 1 to 2000 characters.'])
+      })
+
+      it.each([
+        ['a password over 72 bytes', { name: 'Jane', password: 'é'.repeat(37) }, 'Password must be at most 72 bytes.'],
+        ['an empty name', { name: '', password: 'correct horse battery' }, 'name must be 1 to 100 characters.'],
+        ['a name that is too long', { name: 'a'.repeat(101), password: 'correct horse battery' }, 'name must be 1 to 100 characters.'],
+        ['an age over 150', { name: 'Jane', password: 'correct horse battery', age: 151 }, 'age must be at most 150.']
+      ])('refuses a signup with %s', async (_, fields, message) => {
+        const { body } = await gql('mutation($data: SignupUserInput!) { signup(data: $data) { user { id } } }', { data: { email: 'jane@example.com', ...fields } })
+
+        expect(messages(body)).toEqual([message])
+        expect(users.rows).toEqual([])
+      })
+    })
   })
 
   describe('privacy', () => {
@@ -1359,7 +1604,8 @@ describe('API gateway (end to end)', () => {
       expect(callsTo(posts, 'findMany')).toHaveLength(1)
       // The authors of the comments, then those of their posts, which only load once the posts have
       expect(callsTo(users, 'findMany')).toHaveLength(2)
-      expect(callsTo(users, 'findUnique')).toHaveLength(0)
+      // Only the signed-in user, by their access token: comments shows them the comments on their own drafts too
+      expect(callsTo(users, 'findUnique').map(({ args }) => args[0])).toEqual([{ id: me.id }])
     })
 
     it('loads a page of posts and comments for each of a page of users with one call to each service', async () => {
@@ -1561,6 +1807,49 @@ describe('API gateway (end to end)', () => {
       await received
 
       expect(titles).toEqual(['Published', 'Withdrawn', 'Republished', 'Last'])
+    })
+
+    it('announces a published draft once, even when its comments cannot be shown at first', async () => {
+      const { cookie } = await signupAndLogin()
+
+      client = createClient({ url: url.replace('http', 'ws'), webSocketImpl: WebSocket, lazy: false })
+
+      const titles: string[] = []
+      const received = new Promise<void>((resolve, reject) => {
+        const unsubscribe = client.subscribe(
+          { query: 'subscription { postAdded { title } }' },
+          {
+            next: ({ data }: any) => {
+              titles.push(data.postAdded.title)
+
+              if (data.postAdded.title === 'Last') {
+                unsubscribe()
+                resolve()
+              }
+            },
+            error: reject,
+            complete: () => undefined
+          }
+        )
+      })
+
+      await new Promise((resolve) => setTimeout(resolve, 100))
+
+      const create = async (title: string, published: boolean) =>
+        (await gql('mutation($data: CreatePostInput!) { createPost(data: $data) { post { id } } }', { data: { title, body: 'Post', published } }, cookie)).body.data.createPost.post.id
+      const update = (id: string, data: Record<string, unknown>) => gql('mutation($id: ID!, $data: UpdatePostInput!) { updatePost(id: $id, data: $data) { post { id } } }', { id, data }, cookie)
+
+      const draft = await create('Draft', false)
+      vi.spyOn(comments, 'setPostVisibility').mockReturnValueOnce(throwError(() => Object.assign(new Error('14 UNAVAILABLE'), { code: 14, details: 'No connection established' })))
+
+      // The client retries the failed update: the post is published by then
+      expect((await update(draft, { title: 'Published', published: true })).body.errors).toBeDefined()
+      expect((await update(draft, { published: true })).body.errors).toBeUndefined()
+
+      await create('Last', true)
+      await received
+
+      expect(titles).toEqual(['Published', 'Last'])
     })
 
     it('answers queries over the socket too', async () => {

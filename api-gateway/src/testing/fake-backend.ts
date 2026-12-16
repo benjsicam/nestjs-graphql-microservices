@@ -15,6 +15,9 @@ type Row = Record<string, any>
 const grpcError = (code: number, details: string): Error => Object.assign(new Error(`${code} ${details}`), { code, details })
 
 const fieldMatches = (value: unknown, filter: unknown): boolean => {
+  // proto3 leaves out a false bool, which the services then read as false
+  if (filter === false) return value === false || value === undefined
+
   if (filter === null || typeof filter !== 'object') return value === filter
 
   const { equals, in: within, contains, mode } = filter as Row
@@ -138,6 +141,17 @@ export class FakeService {
     doomed.forEach((row) => this.rows.splice(this.rows.indexOf(row), 1))
 
     return of({ count: doomed.length })
+  }
+
+  /** As comments-svc's setPostVisibility: records, on every comment of the post, whether it is a draft and who wrote it. */
+  setPostVisibility(visibility: { post: string; draft: boolean; author: string }): Observable<{ count: number }> {
+    this.record('setPostVisibility', [visibility])
+
+    const comments = this.rows.filter((row) => row.post === visibility.post)
+
+    comments.forEach((row) => Object.assign(row, { postDraft: visibility.draft, postAuthor: visibility.author }))
+
+    return of({ count: comments.length })
   }
 }
 

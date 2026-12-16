@@ -19,6 +19,7 @@ import { User, UserPayload } from '../users/user.model'
 import { SignupUserInput, LoginUserInput, ForgotPasswordInput, ResetPasswordInput } from '../users/user.inputs'
 
 import { ifAlreadyExists, ifNotFound, userInputError, ERROR_MESSAGES } from '../graphql/errors'
+import { checkAge, checkLength, LIMITS } from '../graphql/input-limits'
 import { Mailer } from '../mailer/mailer'
 import { PasswordUtils } from '../utils/password.utils'
 import { USERS_SERVICE_CLIENT, USERS_SERVICE } from '../users/users.constants'
@@ -55,6 +56,10 @@ export class AuthResolver implements OnModuleInit {
 
   @Mutation(() => UserPayload)
   async signup(@Context() context: any, @Args('data') data: SignupUserInput): Promise<UserPayload> {
+    checkLength('name', data.name, LIMITS.NAME_MAX_LENGTH, 1)
+    checkLength('email', data.email, LIMITS.EMAIL_MAX_LENGTH)
+    checkAge(data.age)
+
     await this.rateLimiter.consume(['signupPerIp', this.clientIp(context)])
 
     const { count } = await lastValueFrom(

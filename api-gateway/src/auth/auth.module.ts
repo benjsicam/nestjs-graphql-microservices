@@ -18,7 +18,7 @@ import { UsersModule } from '../users/users.module'
 import { UtilsModule } from '../utils/utils.module'
 import { RedisModule } from '../redis/redis.module'
 import { ENV } from '../commons/env.constants'
-import { JWT_ACCESS_TOKEN_SERVICE, JWT_REFRESH_TOKEN_SERVICE, JWT_STRATEGY, JWT_EXPIRES_IN } from './auth.constants'
+import { JWT_ACCESS_TOKEN_SERVICE, JWT_REFRESH_TOKEN_SERVICE, JWT_STRATEGY, ACCESS_TOKEN_TTL_SECONDS, REFRESH_TOKEN_TTL_SECONDS } from './auth.constants'
 
 @Module({
   imports: [ConfigModule, UtilsModule, RedisModule, PassportModule.register({ defaultStrategy: JWT_STRATEGY }), MailerModule, forwardRef(() => UsersModule)],
@@ -41,7 +41,7 @@ import { JWT_ACCESS_TOKEN_SERVICE, JWT_REFRESH_TOKEN_SERVICE, JWT_STRATEGY, JWT_
           signOptions: {
             audience: configService.get<string>(ENV.JWT_AUDIENCE),
             issuer: configService.get<string>(ENV.JWT_ISSUER),
-            expiresIn: JWT_EXPIRES_IN
+            expiresIn: ACCESS_TOKEN_TTL_SECONDS
           }
         })
       }
@@ -55,7 +55,7 @@ import { JWT_ACCESS_TOKEN_SERVICE, JWT_REFRESH_TOKEN_SERVICE, JWT_STRATEGY, JWT_
           signOptions: {
             audience: configService.get<string>(ENV.JWT_AUDIENCE),
             issuer: configService.get<string>(ENV.JWT_ISSUER),
-            expiresIn: JWT_EXPIRES_IN
+            expiresIn: REFRESH_TOKEN_TTL_SECONDS
           }
         })
       }

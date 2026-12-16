@@ -1,25 +1,23 @@
 import { Inject } from '@nestjs/common'
 import { Args, ID, Resolver, Subscription } from '@nestjs/graphql'
 
-import { PubSub } from 'graphql-subscriptions'
-
 import { Comment } from './comment.model'
 import { PUB_SUB_SERVICE } from '../commons/commons.constants'
+import { TracedPubSub } from '../commons/traced-pubsub'
 import { COMMENT_ADDED } from './comments.constants'
 
 @Resolver(() => Comment)
 export class CommentsSubscriptionResolver {
   constructor(
     @Inject(PUB_SUB_SERVICE)
-    private readonly pubSubService: PubSub
+    private readonly pubSubService: TracedPubSub
   ) {}
 
-  // `post` is only declared here: the filter reads it from the subscription's variables
   @Subscription(() => Comment, {
-    resolve: (value: Comment) => value,
-    filter: (payload: Comment, variables: Record<string, any>) => payload.post === variables.post
+    resolve: (value: Comment) => value
   })
-  commentAdded(@Args('post', { type: () => ID }) post: string): AsyncIterableIterator<unknown> {
-    return this.pubSubService.asyncIterableIterator(COMMENT_ADDED)
+  commentAdded(@Args('post', { type: () => ID }) post: string): AsyncIterableIterator<Comment> {
+    // Open to everyone: a comment on a draft is its author's alone. Filtered here, so that the event's span shows it
+    return this.pubSubService.subscribe<Comment>(COMMENT_ADDED, (comment) => comment.post === post && comment.postDraft !== true)
   }
 }

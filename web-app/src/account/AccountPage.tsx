@@ -14,6 +14,7 @@ import { Field } from '../ui/Field'
 import { useDocumentTitle } from '../ui/use-document-title'
 import { useForm } from '../ui/use-form'
 import { DELETE_ACCOUNT, UPDATE_EMAIL, UPDATE_PASSWORD, UPDATE_PROFILE } from './account.operations'
+import { AGE_MAX, EMAIL_MAX_LENGTH, NAME_MAX_LENGTH } from '../app/limits.constants'
 
 const AccountSection = ({ title, intro, children }: { title: string; intro?: ReactNode; children: ReactNode }) => {
   const headingId = useId()
@@ -44,8 +45,8 @@ const ProfileForm = ({ viewer }: { viewer: Viewer }) => {
 
   return (
     <form className="form" onSubmit={submit}>
-      <Field label="Name" autoComplete="name" required {...field('name')} />
-      <Field label="Age" type="number" inputMode="numeric" min={0} hint="Optional." {...field('age')} />
+      <Field label="Name" maxLength={NAME_MAX_LENGTH} autoComplete="name" required {...field('name')} />
+      <Field label="Age" type="number" inputMode="numeric" min={0} max={AGE_MAX} hint="Optional." {...field('age')} />
       <ErrorMessage error={updateProfile.error} />
       {updateProfile.isSuccess && <SuccessMessage>Profile saved.</SuccessMessage>}
       <Button type="submit" busy={updateProfile.isPending} busyLabel="Saving…">
@@ -73,7 +74,7 @@ const EmailForm = ({ viewer }: { viewer: Viewer }) => {
 
   return (
     <form className="form" onSubmit={submit}>
-      <Field label="Email" type="email" autoComplete="email" required {...field('email')} />
+      <Field label="Email" type="email" maxLength={EMAIL_MAX_LENGTH} autoComplete="email" required {...field('email')} />
       <Field label="Current password" type="password" autoComplete="current-password" required {...field('currentPassword')} />
       <ErrorMessage error={updateEmail.error} />
       {updateEmail.isSuccess && <SuccessMessage>Email changed. Your other devices are logged out.</SuccessMessage>}

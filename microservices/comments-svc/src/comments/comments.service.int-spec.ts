@@ -84,6 +84,25 @@ describe('CommentsService (PostgreSQL, Redis)', () => {
     await expect(service.count()).resolves.toBe(1)
   })
 
+  it('hides and shows the comments of a post without changing their version or updatedAt, and uncaches them', async () => {
+    const before = await prisma.comment.findMany({ where: { post }, orderBy: { id: 'asc' } })
+    await service.findUnique(before[0].id)
+
+    await expect(service.setPostVisibility({ post, draft: true, author })).resolves.toBe(4)
+    await expect(service.setPostVisibility({ post, draft: true, author })).resolves.toBe(0)
+
+    const hidden = await prisma.comment.findMany({ where: { post }, orderBy: { id: 'asc' } })
+    expect(hidden.map(({ postDraft, postAuthor }) => ({ postDraft, postAuthor }))).toEqual(before.map(() => ({ postDraft: true, postAuthor: author })))
+    expect(hidden.map(({ updatedAt, version }) => ({ updatedAt, version }))).toEqual(before.map(({ updatedAt, version }) => ({ updatedAt, version })))
+    // Guarded, as after any write, so that the next read loads it from the database
+    expect(await cached(before[0].id)).toBe('')
+    await expect(service.findUnique(before[0].id)).resolves.toEqual(expect.objectContaining({ postDraft: true, postAuthor: author }))
+    expect(await service.count({ where: { postDraft: false } })).toBe(1)
+
+    await expect(service.setPostVisibility({ post, draft: false, author })).resolves.toBe(4)
+    expect(await service.count({ where: { postDraft: false } })).toBe(5)
+  })
+
   it('caches a comment by id', async () => {
     const { id } = await service.findFirst({ where: { text: 'first' } })
 

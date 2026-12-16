@@ -12,6 +12,11 @@ message Comment {
   string createdAt = 5;
   string updatedAt = 6;
   int32 version = 7;
+  // Whether the comment's post is a draft: the comments of a draft are its author's alone to read. Named for the
+  // draft, not for publishing, so that a comment cached before the field existed reads as visible.
+  bool postDraft = 8;
+  // The author of the comment's post, who may read it while the post is a draft.
+  string postAuthor = 9;
 }
 
 message CommentEdge {
@@ -23,6 +28,15 @@ message CreateCommentInput {
   string text = 1;
   string author = 2;
   string post = 3;
+  bool postDraft = 4;
+  string postAuthor = 5;
+}
+
+// Whether a post is a draft, and who wrote it, for every comment on it.
+message PostVisibility {
+  string post = 1;
+  bool draft = 2;
+  string author = 3;
 }
 
 message UpdateCommentInput {
@@ -51,4 +65,7 @@ service CommentsService {
   rpc create (CreateCommentInput) returns (Comment) {}
   rpc update (UpdateCommentInput) returns (Comment) {}
   rpc deleteMany (commons.Query) returns (commons.Count) {}
+  // Hides the comments of a post that becomes a draft, or shows them again once it is published, in batches. Changes
+  // neither their version nor their updatedAt: the comments themselves have not changed.
+  rpc setPostVisibility (PostVisibility) returns (commons.Count) {}
 }

@@ -105,7 +105,9 @@ export class CommentsService implements ICommentsService {
   /**
    * Records, on every comment of a post, whether the post is a draft and who wrote it. In batches, each uncaching the
    * records it changes; a changed comment no longer matches, so that the loop ends once none is left. Each comment
-   * keeps its updatedAt, which Prisma would otherwise move: the comment itself has not changed.
+   * keeps its updatedAt, which Prisma would otherwise move: the comment itself has not changed. Each is written only
+   * if its version is still the one read, so that an edit in between keeps its updatedAt; such a comment still
+   * differs, and the next batch takes it again.
    */
   async setPostVisibility({ post, draft, author }: IPostVisibility): Promise<number> {
     const where: Prisma.CommentWhereInput = { post, OR: [{ postDraft: !draft }, { postAuthor: null }, { postAuthor: { not: author } }] }
@@ -113,19 +115,21 @@ export class CommentsService implements ICommentsService {
     let updated = 0
 
     for (;;) {
-      const records = await this.prisma.comment.findMany({ where, select: { id: true, updatedAt: true }, take: VISIBILITY_BATCH_SIZE })
+      const records = await this.prisma.comment.findMany({ where, select: { id: true, updatedAt: true, version: true }, take: VISIBILITY_BATCH_SIZE })
 
       if (records.length === 0) return updated
 
-      await this.cache.write(
+      const results = await this.cache.write(
         ENTITY,
         records.map(({ id }) => id),
-        () => this.prisma.$transaction(records.map(({ id, updatedAt }) => this.prisma.comment.update({ where: { id }, data: { postDraft: draft, postAuthor: author, updatedAt } })))
+        () => this.prisma.$transaction(records.map(({ id, updatedAt, version }) => this.prisma.comment.updateMany({ where: { id, version }, data: { postDraft: draft, postAuthor: author, updatedAt } })))
       )
 
-      updated += records.length
+      const changed = results.reduce((sum, { count }) => sum + count, 0)
 
-      if (records.length < VISIBILITY_BATCH_SIZE) return updated
+      updated += changed
+
+      if (records.length < VISIBILITY_BATCH_SIZE && changed === records.length) return updated
     }
   }
 }

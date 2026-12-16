@@ -13,7 +13,7 @@ import { PASSWORD_MIN_LENGTH } from './auth.constants'
 import { SIGNUP } from './auth.operations'
 import type { LoginLocationState } from './LoginPage'
 import { useLogin, useSession } from './session'
-import { AGE_MAX, EMAIL_MAX_LENGTH, NAME_MAX_LENGTH, PASSWORD_MAX_LENGTH } from '../app/limits.constants'
+import { AGE_MAX, EMAIL_MAX_LENGTH, NAME_MAX_LENGTH } from '../app/limits.constants'
 
 export const SignupPage = () => {
   const { viewer } = useSession()
@@ -58,16 +58,7 @@ export const SignupPage = () => {
       <form className="form" onSubmit={submit}>
         <Field label="Name" maxLength={NAME_MAX_LENGTH} autoComplete="name" required {...field('name')} />
         <Field label="Email" type="email" maxLength={EMAIL_MAX_LENGTH} autoComplete="email" required {...field('email')} />
-        <Field
-          label="Password"
-          type="password"
-          autoComplete="new-password"
-          minLength={PASSWORD_MIN_LENGTH}
-          maxLength={PASSWORD_MAX_LENGTH}
-          required
-          hint={`At least ${PASSWORD_MIN_LENGTH} characters.`}
-          {...field('password')}
-        />
+        <Field label="Password" type="password" autoComplete="new-password" minLength={PASSWORD_MIN_LENGTH} required hint={`At least ${PASSWORD_MIN_LENGTH} characters.`} {...field('password')} />
         <Field label="Age" type="number" inputMode="numeric" min={0} max={AGE_MAX} hint="Optional." {...field('age')} />
         <ErrorMessage error={signup.error} />
         <Button type="submit" busy={busy} busyLabel="Creating your account…">

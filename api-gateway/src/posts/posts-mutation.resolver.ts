@@ -85,10 +85,15 @@ export class PostsMutationResolver implements OnModuleInit {
 
     // The comments of a post that becomes a draft are hidden before it changes, and only when the caller is its
     // author: if that fails, the post stays published, with its comments
+    let hidden = false
+
     if (data.published === false) {
       const current = await lastValueFrom(this.postsService.findUnique({ id }))
 
-      if (current.author === user.id) await lastValueFrom(this.commentsService.setPostVisibility({ post: id, draft: true, author: user.id }))
+      if (current.author === user.id) {
+        await lastValueFrom(this.commentsService.setPostVisibility({ post: id, draft: true, author: user.id }))
+        hidden = current.published === true
+      }
     }
 
     const post = await lastValueFrom(
@@ -101,12 +106,23 @@ export class PostsMutationResolver implements OnModuleInit {
         },
         metadata
       )
-    )
+    ).catch(async (error: unknown) => {
+      // The post did not change: its comments, hidden for it, are shown again (logged if that fails too)
+      if (hidden) {
+        await lastValueFrom(this.commentsService.setPostVisibility({ post: id, draft: false, author: user.id })).catch((showError: unknown) =>
+          this.logger.error({ err: showError, postId: id }, 'Failed to show again the comments of a post that stayed published')
+        )
+      }
+
+      throw error
+    })
+
+    // Announced first: a retry after a failure below finds the post published already, and would not announce it. The
+    // post is saved by then, so a failure to announce it is logged
+    if (wasDraft && post.published) await this.pubSubService.publish(POST_ADDED, post).catch((error: unknown) => this.logger.error({ err: error, postId: id }, 'Failed to announce a published post'))
 
     // Shown again once it is published. A failure is answered as one, so that the client retries: the update is idempotent
     if (post.published && data.published === true) await lastValueFrom(this.commentsService.setPostVisibility({ post: id, draft: false, author: post.author }))
-
-    if (wasDraft && post.published) await this.pubSubService.publish(POST_ADDED, post)
 
     return { post }
   }

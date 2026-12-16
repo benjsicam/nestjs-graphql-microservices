@@ -33,6 +33,7 @@ describe('CommentsService', () => {
       count: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
+      updateMany: vi.fn(),
       deleteMany: vi.fn()
     }
 
@@ -202,20 +203,31 @@ describe('CommentsService', () => {
 
     it('updates the comments that differ, keeping their updatedAt, and uncaches them', async () => {
       const updatedAt = new Date('2026-01-02T00:00:00.000Z')
-      delegate.findMany.mockResolvedValue([{ id: 'a', updatedAt }])
-      delegate.update.mockResolvedValue({})
+      delegate.findMany.mockResolvedValue([{ id: 'a', updatedAt, version: 3 }])
+      delegate.updateMany.mockResolvedValue({ count: 1 })
 
       await expect(service.setPostVisibility({ post: 'p', draft: true, author: 'u' })).resolves.toBe(1)
-      expect(delegate.findMany).toHaveBeenCalledWith({ where, select: { id: true, updatedAt: true }, take: VISIBILITY_BATCH_SIZE })
-      expect(delegate.update).toHaveBeenCalledWith({ where: { id: 'a' }, data: { postDraft: true, postAuthor: 'u', updatedAt } })
+      expect(delegate.findMany).toHaveBeenCalledWith({ where, select: { id: true, updatedAt: true, version: true }, take: VISIBILITY_BATCH_SIZE })
+      expect(delegate.updateMany).toHaveBeenCalledWith({ where: { id: 'a', version: 3 }, data: { postDraft: true, postAuthor: 'u', updatedAt } })
       expect(cache.write).toHaveBeenCalledWith('comment', ['a'], expect.any(Function))
       expect(transaction).toHaveBeenCalledTimes(1)
     })
 
+    it('takes again a comment edited between the read and the write, so that the edit keeps its updatedAt', async () => {
+      const read = new Date('2026-01-02T00:00:00.000Z')
+      const edited = new Date('2026-01-03T00:00:00.000Z')
+      delegate.findMany.mockResolvedValueOnce([{ id: 'a', updatedAt: read, version: 3 }]).mockResolvedValueOnce([{ id: 'a', updatedAt: edited, version: 4 }])
+      delegate.updateMany.mockResolvedValueOnce({ count: 0 }).mockResolvedValueOnce({ count: 1 })
+
+      await expect(service.setPostVisibility({ post: 'p', draft: true, author: 'u' })).resolves.toBe(1)
+      expect(delegate.updateMany).toHaveBeenLastCalledWith({ where: { id: 'a', version: 4 }, data: { postDraft: true, postAuthor: 'u', updatedAt: edited } })
+      expect(delegate.findMany).toHaveBeenCalledTimes(2)
+    })
+
     it('updates in batches until one is not full', async () => {
-      const full = Array.from({ length: VISIBILITY_BATCH_SIZE }, (_, index) => ({ id: `id-${index}`, updatedAt: new Date() }))
+      const full = Array.from({ length: VISIBILITY_BATCH_SIZE }, (_, index) => ({ id: `id-${index}`, updatedAt: new Date(), version: 0 }))
       delegate.findMany.mockResolvedValueOnce(full).mockResolvedValueOnce([])
-      delegate.update.mockResolvedValue({})
+      delegate.updateMany.mockResolvedValue({ count: 1 })
 
       await expect(service.setPostVisibility({ post: 'p', draft: false, author: 'u' })).resolves.toBe(VISIBILITY_BATCH_SIZE)
       expect(delegate.findMany).toHaveBeenCalledTimes(2)

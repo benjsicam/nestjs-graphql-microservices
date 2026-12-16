@@ -9,6 +9,7 @@ import { ISendMailInput, ISendMailPayload } from './mailer.interface'
 import { TEMPLATES, isSingleAddress, templateContext } from './templates'
 import { ATTR_MAIL_TEMPLATE, MAILER_SERVICE, SEND_METHOD, SEND_SPAN, TRACER_NAME } from './mailer.constants'
 import { ERROR_MESSAGES } from '../commons/error-messages'
+import { addressRedactedError } from './redact'
 
 @Controller()
 export class MailerController {
@@ -47,13 +48,15 @@ export class MailerController {
       try {
         await this.service.sendMail({ to, subject, template, text: TEMPLATES[template].text(result.context), context: { ...result.context, subject } })
       } catch (error) {
-        // The kind of failure only: an SMTP server's message can quote the recipient's address
-        const { code, name } = error as { code?: string; name?: string }
+        // Recorded on the span, and logged, without the addresses the mail server quoted
+        const redacted = addressRedactedError(error, to)
+        const { code } = error as { code?: unknown }
 
-        span.setAttribute(ATTR_ERROR_TYPE, code ?? name ?? 'Error')
+        span.setAttribute(ATTR_ERROR_TYPE, typeof code === 'string' ? code : redacted.name)
+        span.recordException(redacted)
         span.setStatus({ code: SpanStatusCode.ERROR })
 
-        throw error
+        throw redacted
       } finally {
         span.end()
       }

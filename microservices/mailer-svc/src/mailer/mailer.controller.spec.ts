@@ -71,11 +71,9 @@ describe('MailerController', () => {
   })
 
   it('lets a failure of the mail server through, to be logged and answered as INTERNAL', async () => {
-    const error = new Error('connect ECONNREFUSED')
+    mailer.sendMail.mockRejectedValue(Object.assign(new Error('connect ECONNREFUSED'), { code: 'ESOCKET' }))
 
-    mailer.sendMail.mockRejectedValue(error)
-
-    await expect(controller.send({ template: 'welcome', to: faker.internet.email(), data: json({ name: 'Ada' }) })).rejects.toBe(error)
+    await expect(controller.send({ template: 'welcome', to: faker.internet.email(), data: json({ name: 'Ada' }) })).rejects.toMatchObject({ message: 'connect ECONNREFUSED', code: 'ESOCKET' })
   })
 
   it('renders and sends in a span of its own, named after the template only', async () => {
@@ -83,21 +81,45 @@ describe('MailerController', () => {
 
     const [span] = spans()
 
-    expect(span).toMatchObject({ name: 'mail send', kind: SpanKind.CLIENT, attributes: { 'mail.template': 'welcome' } })
+    expect(span).toMatchObject({ name: 'smtp send', kind: SpanKind.CLIENT, attributes: { 'app.mail.template': 'welcome' } })
     expect(JSON.stringify(span.attributes)).not.toContain('ada@example.com')
   })
 
-  it('marks the span of a mail the SMTP server refused, with the kind of failure but not its message', async () => {
+  it('marks the span of a mail the SMTP server refused, with the failure but without the addresses it quotes', async () => {
     mailer.sendMail.mockRejectedValue(Object.assign(new Error('550 <ada@example.com>: Mailbox unavailable'), { code: 'EENVELOPE' }))
 
-    await expect(controller.send({ template: 'welcome', to: 'ada@example.com', data: json({ name: 'Ada' }) })).rejects.toThrow('Mailbox unavailable')
+    await expect(controller.send({ template: 'welcome', to: 'ada@example.com', data: json({ name: 'Ada' }) })).rejects.toThrow('550 <[address]>: Mailbox unavailable')
 
     const [span] = spans()
 
     expect(span.status).toEqual({ code: SpanStatusCode.ERROR })
     expect(span.attributes['error.type']).toBe('EENVELOPE')
-    expect(span.events).toEqual([])
-    expect(JSON.stringify({ status: span.status, attributes: span.attributes, events: span.events })).not.toContain('ada@example.com')
+    expect(span.events[0].attributes).toMatchObject({ 'exception.message': '550 <[address]>: Mailbox unavailable' })
+    expect(JSON.stringify({ status: span.status, attributes: span.attributes, events: span.events })).not.toContain('@')
+  })
+
+  it('keeps the addresses a mail server quotes out of the failure it logs', async () => {
+    const reply = '550 5.1.1 <jane.doe+blog@example.com>: Recipient address rejected; also bob@mail.example.org'
+    const refused = Object.assign(new Error(`Can't send mail - all recipients were rejected: ${reply}`), {
+      code: 'EENVELOPE',
+      response: reply,
+      responseCode: 550,
+      command: 'RCPT TO',
+      rejected: ['jane.doe+blog@example.com'],
+      rejectedErrors: [new Error(reply)]
+    })
+
+    mailer.sendMail.mockRejectedValue(refused)
+
+    const error = await controller.send({ template: 'welcome', to: 'jane.doe+blog@example.com', data: json({ name: 'Ada' }) }).catch((failure: unknown) => failure)
+
+    expect(error).toMatchObject({
+      message: "Can't send mail - all recipients were rejected: 550 5.1.1 <[address]>: Recipient address rejected; also [address]",
+      code: 'EENVELOPE',
+      responseCode: 550,
+      command: 'RCPT TO'
+    })
+    expect(JSON.stringify({ ...(error as object), stack: (error as Error).stack })).not.toContain('@')
   })
 
   it.each([
@@ -106,7 +128,7 @@ describe('MailerController', () => {
   ])('names the failure of %p by its type when it has no code', async (error, type) => {
     mailer.sendMail.mockRejectedValue(error)
 
-    await expect(controller.send({ template: 'welcome', to: 'ada@example.com', data: json({ name: 'Ada' }) })).rejects.toBe(error)
+    await expect(controller.send({ template: 'welcome', to: 'ada@example.com', data: json({ name: 'Ada' }) })).rejects.toMatchObject({ name: type })
 
     expect(spans()[0].attributes['error.type']).toBe(type)
   })

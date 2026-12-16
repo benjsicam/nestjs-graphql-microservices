@@ -6,9 +6,17 @@ export const JWT_REFRESH_TOKEN_SERVICE = 'JwtRefreshTokenService'
 export const JWT_STRATEGY = 'jwt'
 export const JWT_REFRESH_STRATEGY = 'jwt-refresh'
 
-/** The algorithm tokens are signed with, and how long they last. */
+/** The algorithm tokens are signed with. */
 export const JWT_ALGORITHM = 'HS256'
-export const JWT_EXPIRES_IN = '30min'
+
+/** How long an access token lasts, in seconds, and its cookie with it. */
+export const ACCESS_TOKEN_TTL_SECONDS = 30 * 60
+
+/**
+ * How long a refresh token lasts, in seconds, and its cookie with it: two days, so that a session survives two days
+ * without a visit, each refresh starting the two days again, while an access token stays short-lived.
+ */
+export const REFRESH_TOKEN_TTL_SECONDS = 48 * 60 * 60
 
 /** The cookies that carry the tokens. */
 export const ACCESS_TOKEN_COOKIE = 'access-token'

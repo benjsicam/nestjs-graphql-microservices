@@ -337,6 +337,17 @@ describe('API gateway (end to end)', () => {
   })
 
   describe('auth', () => {
+    it('keeps a session for two days without a visit, as long as its refresh cookie, and an access token for half an hour', async () => {
+      const { cookies } = await signupAndLogin()
+      const lifetime = (cookie: string): number => {
+        const { iat, exp } = JSON.parse(Buffer.from(cookie.split(';')[0].split('=')[1].split('.')[1], 'base64url').toString())
+
+        return exp - iat
+      }
+
+      expect(cookies.map(lifetime)).toEqual([1800, 172800])
+    })
+
     it('signs up, logs in, reads the profile and logs out', async () => {
       const { user, cookie, cookies } = await signupAndLogin()
 

@@ -45,7 +45,7 @@ export class MailerController {
 
     await this.tracer.startActiveSpan(SEND_SPAN, { kind: SpanKind.CLIENT, attributes: { [ATTR_MAIL_TEMPLATE]: template } }, async (span) => {
       try {
-        await this.service.sendMail({ to, subject, template, context: { ...result.context, subject } })
+        await this.service.sendMail({ to, subject, template, text: TEMPLATES[template].text(result.context), context: { ...result.context, subject } })
       } catch (error) {
         // The kind of failure only: an SMTP server's message can quote the recipient's address
         const { code, name } = error as { code?: string; name?: string }

@@ -37,7 +37,7 @@ describe('MailerController', () => {
     const result = await controller.send({ template, to, data: json(data) })
 
     expect(result).toEqual({ isSent: true })
-    expect(mailer.sendMail).toHaveBeenCalledWith({ to, subject, template, context: { ...data, subject } })
+    expect(mailer.sendMail).toHaveBeenCalledWith({ to, subject, template, text: expect.stringMatching(/^Hi /), context: { ...data, subject } })
   })
 
   it('keeps only the fields the template reads, so that none can act as a Pug option', async () => {
